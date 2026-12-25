@@ -17,17 +17,19 @@ Copy-Item .\WinAutoRepair-ADMX\en-US\WinAutoRepair.adml (Join-Path $store 'en-US
 
 The template needs no other ADMX file. Only the en-US ADML is shipped; the editor falls back to it on workstations with another display language. If your domain has no central store, the editor reads `C:\Windows\PolicyDefinitions` on the computer where you run it, and you must copy the files there instead.
 
+To update the templates, copy the two files of the new version over the old ones. Existing GPOs keep their settings, and the new policies and options appear the next time the editor opens.
+
 ## Configure the policies in a GPO
 
 1. In **Group Policy Management**, create a GPO such as `WinAutoRepair - Pilot` and link it to the OU that holds the pilot computer accounts.
 2. Edit the GPO and go to **Computer Configuration** > **Policies** > **Administrative Templates** > **WinAutoRepair**.
 3. Open each policy you need, select **Enabled**, set the options and select **OK**.
 
-![Group Policy editor with the WinAutoRepair category and its eight policies](images/screens/gpedit-tree.png)
+![Group Policy editor with the WinAutoRepair category and its ten policies](images/screens/gpedit-tree.png)
 
-The options, defaults and help text are the same as in Intune. The policy pages show the editor dialog for the schedule, disk cleanup and self-update policies.
+The options, defaults and help text are the same as in Intune. The policy pages show the editor dialog of most policies.
 
-When the GPO reaches a computer (at the next background refresh, or after `gpupdate /target:computer`), Group Policy writes the values to `HKLM\SOFTWARE\Policies\WinAutoRepair`. The agent watches that key and applies a change within seconds; it does not wait for a restart or a service restart.
+When the GPO reaches a computer (at the next background refresh, or after `gpupdate /target:computer`), Group Policy writes the values to `HKLM\SOFTWARE\Policies\WinAutoRepair`. The agent watches that key and applies a change about 10 seconds after the last value was written, so it never acts on a policy that is only half written. It needs no restart of the device or of the service.
 
 ## Install the MSI
 
@@ -50,7 +52,7 @@ A startup script runs as SYSTEM and reaches the share with the computer account,
 
 ```powershell
 $source  = '\\fileserver\Software\WinAutoRepair\WinAutoRepair.msi'
-$minimum = [version]'1.1.0.0'
+$minimum = [version]'1.2.0.0'
 $exe = Join-Path $env:ProgramFiles 'WinAutoRepair\WinAutoRepair.exe'
 $installed = if (Test-Path -LiteralPath $exe) { [version](Get-Item -LiteralPath $exe).VersionInfo.FileVersion } else { $null }
 if (-not $installed -or $installed -lt $minimum) {

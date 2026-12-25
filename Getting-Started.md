@@ -8,7 +8,7 @@ This page takes one test device from nothing to a first maintenance run. You ins
 
 | Item | Requirement |
 |---|---|
-| Windows | Windows 11, version 24H2 (build 26100) or later, 64-bit. Check with `winver` or `[Environment]::OSVersion.Version` in PowerShell. |
+| Windows | Windows 11, version 24H2 (build 26100) or later, 64-bit (x64). Check with `winver` or `[Environment]::OSVersion.Version` in PowerShell. |
 | .NET Framework | 4.8 or later. Windows 11 24H2 includes 4.8.1. |
 | Management | An Intune role that can import ADMX files and create device configuration profiles. For Group Policy, see [Deploy with Group Policy](Deploy-with-Group-Policy). |
 | Network | Nothing for disk cleanup. `DISM /RestoreHealth` downloads repair content from Windows Update unless you set a local repair source in [System repair](Policy-System-Repair). Self-update, when you enable it, needs HTTPS access to its source. |
@@ -93,7 +93,7 @@ The run token starts one run per device. The schedule itself stays on its defaul
 
    You see `Enabled : 1` and `OperationMode : 4` in the first key, and `RunToken : test-01` and `Scope : 4` in the second.
 
-3. The service watches the policy key and reacts within seconds. Check `status` again:
+3. The service watches the policy key and applies a change about 10 seconds after the last value was written. Check `status` again:
 
    ```powershell
    & "$env:ProgramFiles\WinAutoRepair\WinAutoRepair.exe" status
@@ -111,7 +111,7 @@ The run token starts one run per device. The schedule itself stays on its defaul
 
    ```text
    Maintenance enabled. The first run is the next occurrence: Weekly (Wed) at 02:00, random delay up to 30 min.
-   ==== WinAutoRepair 1.1.0 maintenance started | reason: OnDemand | mode: AuditOnly ====
+   ==== WinAutoRepair 1.2.0 maintenance started | reason: OnDemand | mode: AuditOnly ====
    Disk cleanup estimate (all profiles): Would free ...
    Running: dism.exe /Online /Cleanup-Image /ScanHealth /English /LogPath:"..." /LogLevel:3 (timeout 150 min)
    Running: sfc.exe /verifyonly (timeout 120 min)
@@ -121,12 +121,13 @@ The run token starts one run per device. The schedule itself stays on its defaul
 5. When the run ends, read the result:
 
    ```powershell
+   & "$env:ProgramFiles\WinAutoRepair\WinAutoRepair.exe" history
    Get-Content "$env:ProgramData\Microsoft\IntuneManagementExtension\Logs\WinAutoRepair-Summary.json"
    Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'WinAutoRepair' } -MaxEvents 5 |
        Format-List TimeCreated, Id, Message
    ```
 
-   Event 1010 marks the start and event 1000 (success), 1001 (warning) or 1002 (failure) the end. An audit that finds corruption ends with a warning: `DISM ScanHealth` reports `Repairable` or `SFC /verifyonly` reports integrity violations. That is the result you are looking for on a device that needs a repair.
+   `history` lists the last 10 runs, newest first. Event 1010 marks the start and event 1000 (success), 1001 (warning) or 1002 (failure) the end. An audit that finds corruption ends with a warning: `DISM ScanHealth` reports `Repairable` or `SFC /verifyonly` reports integrity violations. That is the result you are looking for on a device that needs a repair.
 
 ![WinAutoRepair.exe status on a configured device](images/screens/console-status.png)
 

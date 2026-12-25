@@ -2,11 +2,12 @@
 
 # Solução de problemas
 
-Cada item começa com o que você vê, seguido da causa e da correção. A maioria dos problemas aparece com três comandos no dispositivo, executados em um prompt elevado:
+Cada item começa com o que você vê, seguido da causa e da correção. A maioria dos problemas aparece com quatro comandos no dispositivo, executados em um prompt elevado:
 
 ```powershell
 $war = 'C:\Program Files\WinAutoRepair\WinAutoRepair.exe'
 & $war status
+& $war history
 & $war policy
 Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'WinAutoRepair' } -MaxEvents 10 | Format-List TimeCreated, Id, Message
 ```
@@ -45,7 +46,25 @@ A política [Enable automatic maintenance](pt-BR-Politica-Manutencao-Automatica)
 3. Confira se o modelo ADMX foi importado e se o status dele é **Available** em **Devices** > **Configuration** > **Import ADMX**.
 4. Sincronize o dispositivo (**Settings** > **Accounts** > **Access work or school** > sua conta > **Info** > **Sync**) e confira de novo.
 
-O serviço identifica o valor em até um segundo depois de ele ser gravado; não é necessário reiniciar.
+O serviço aplica o valor cerca de 10 segundos depois de ele ser gravado; não é necessário reiniciar.
+
+### O Intune recusa o novo `WinAutoRepair.admx`
+
+O Intune não substitui um ADMX importado por um arquivo alterado: é preciso excluir antes os perfis que usam o antigo e o próprio modelo antigo. Siga a ordem de [Atualizar os modelos](pt-BR-Implantar-com-Intune#atualizar-os-modelos). Não há pressa: o agente 1.2 funciona com os modelos da versão 1.1.
+
+### O `WinAutoRepair.exe policy` termina com linhas `WARNING:`
+
+A política tem uma configuração que não faz nada, ou que bloqueia algo até você corrigi-la. O agente grava as mesmas linhas no log quando a política muda.
+
+| Aviso sobre | O que significa |
+|---|---|
+| **Run maintenance now** sem run token | Nada começa até que a política tenha um token. |
+| **System repair** que bloqueia o Windows Update sem uma origem de reparo | O DISM só pode usar os arquivos que estão no dispositivo. Informe uma origem ou desmarque **Use only the repair source**. |
+| **Disk cleanup** com uma entrada que não é um caminho local completo | Essa entrada não protege nada. Veja [Deixar pastas fora da limpeza](pt-BR-Politica-Limpeza-de-Disco#deixar-pastas-fora-da-limpeza). |
+| **Clean up when disk space is low** que não faz nada | O modo de operação é **Audit only**, ou todos os grupos de limpeza estão desligados. |
+| **Agent self-update** com origem, versão ou thumbprint inválido | Nenhuma atualização é encontrada ou aceita até a correção. |
+| **Uninstall protection** com a senha vazia | O agente não está protegido. |
+| **Uninstall protection** com um valor `sha256:` incompleto | Nenhuma senha é aceita; ninguém consegue desinstalar o agente até a correção. |
 
 ### Uma configuração tem no dispositivo um valor diferente do perfil
 
@@ -59,12 +78,20 @@ Leia as linhas `Next run`, `Last covered occurrence` e `Deferred` do `status`.
 
 - `Next run` está no futuro e mais tarde do que você esperava: o atraso aleatório é somado por dispositivo. Veja [Maintenance schedule](pt-BR-Politica-Agendamento#atraso-aleatório).
 - O dispositivo está desligado ou em suspensão nesse horário: com o catch-up ativado, a execução começa 5 minutos após a próxima inicialização ou retomada, com o motivo `CatchUp`. Com o catch-up desativado, o log mostra `Occurrence 2026-12-16 02:00 was missed and catch-up is off. Waiting for the next one.`
-- `Deferred` mostra um motivo: as condições de energia não foram atendidas. Veja o próximo item.
+- `Deferred` mostra um motivo: as condições de energia não foram atendidas ou alguém está usando o dispositivo. Veja os dois próximos itens.
 - Você alterou o agendamento depois da última ocorrência: um novo agendamento nunca executa uma ocorrência que já ficou no passado.
 
 ### O log mostra "Maintenance deferred: battery below the 20% minimum (battery at 14%)."
 
 A política [Power and network conditions](pt-BR-Politica-Energia-e-Rede) segura o ciclo até que a condição seja resolvida. Ele começa sozinho quando o dispositivo é conectado à energia ou a carga sobe. Se os dispositivos ficam na bateria o dia todo, reduza **Minimum battery charge** ou desmarque **Require AC power** para esse grupo.
+
+### O log mostra "Maintenance deferred: somebody is using the device."
+
+A política [Wait until nobody is using the device](pt-BR-Politica-Esperar-o-Usuario) está ativada, e pelo menos uma sessão está desbloqueada. A execução começa quando todas as sessões ficam bloqueadas ou desconectadas por 5 minutos, ou quando a espera máxima termina. Uma sessão que ninguém bloqueia conta como em uso; confira se o dispositivo se bloqueia sozinho. Com uma espera máxima de `0`, a execução pode esperar para sempre.
+
+### O log mostra "The device clock was ahead when the last run was recorded"
+
+O dispositivo estava com uma data no futuro quando registrou uma execução, muitas vezes por causa da bateria da placa-mãe descarregada. O agente percebeu isso quando o relógio foi corrigido e continua com o agendamento. Não há nada para corrigir, a menos que se repita: nesse caso, confira a sincronização de horário e a bateria do dispositivo.
 
 ### O log mostra "A maintenance cycle is already running on this device."
 
@@ -80,7 +107,7 @@ O dispositivo reiniciou três vezes durante o mesmo ciclo, muitas vezes porque o
 
 ### O log mostra "The previous cycle ended unexpectedly without a system restart."
 
-O processo do serviço terminou durante um ciclo sem um desligamento, por exemplo porque foi encerrado à força ou travou. O ciclo é marcado como `Failed`. Procure eventos Application Error ou .NET Runtime nesse horário e abra uma issue com o log se o problema se repetir.
+O processo do serviço terminou durante um ciclo sem um desligamento, por exemplo porque foi encerrado à força ou travou. O ciclo é marcado como `Failed`. Quando um erro do próprio agente encerrou o serviço, o evento 1024 e a linha `The service ends because of an unexpected error` do log mostram o erro e o ponto do código. Abra uma issue com esse texto se o problema se repetir.
 
 ## Reparo
 
@@ -104,6 +131,21 @@ Em uma rede limitada, o agente executa `/ScanHealth` em vez de um reparo, então
 
 O SFC não conseguiu corrigir alguns arquivos, geralmente porque o repositório de componentes também está danificado. Confira a etapa do DISM do mesmo ciclo. Se o DISM também falhou, corrija primeiro a origem de reparo dele. O `WinAutoRepair-SFC.log` lista os arquivos.
 
+### O DISM falha com 0x800F0831, 0x800F0982 a 0x800F0991, 0x80073712 ou 0x800736CC
+
+Partes de uma atualização instalada estão ausentes ou danificadas no repositório de componentes. Muitas vezes, o Windows Update não consegue repô-las. A etapa informa qual das duas saídas serve:
+
+- Uma origem de reparo com uma imagem da build exata, incluindo a revisão da atualização. Veja [System repair](pt-BR-Politica-Reparo-do-Sistema#redes-sem-acesso-à-internet).
+- Uma reinstalação desta versão do Windows no lugar, que mantém arquivos, aplicativos e configurações: **Settings** > **System** > **Recovery** > **Fix problems using Windows Update** > **Reinstall now**.
+
+### O log mostra "SFC finished (exit code ...), but its result was not recognized."
+
+O `sfc.exe` imprimiu uma mensagem que o agente não conhece. A etapa é um aviso, porque o agente nunca informa um resultado desconhecido como um sistema íntegro. Leia o `WinAutoRepair-SFC.log` e abra uma issue com essa mensagem se ela se repetir.
+
+### A verificação do sistema de arquivos mostra "The file system of C: needs attention"
+
+O `chkdsk /scan` encontrou algo que não consegue reparar com o Windows em funcionamento. Execute `chkdsk C: /spotfix` em um prompt elevado e reinicie o dispositivo: o reparo offline, que é curto, roda durante a reinicialização. Se a mensagem voltar, confira a saúde do disco: `Get-PhysicalDisk | Get-StorageReliabilityCounter`.
+
 ## Limpeza
 
 ### Uma execução no console mostra "Disk Cleanup handlers run only in the SYSTEM service (use 'WinAutoRepair.exe trigger')."
@@ -116,7 +158,11 @@ A pasta, ou uma das pastas pai, é um link. O agente não limpa através de link
 
 ### Menos espaço é liberado do que o esperado
 
-Veja a etapa de limpeza no `WinAutoRepair-Summary.json` ou no log. Arquivos mais novos que **Keep temporary, cache and log files newer than N days** e itens da Lixeira mais novos que o limite da Lixeira são mantidos, e arquivos em uso são contados como `in use/skipped`. O cache de download do Windows Update é ignorado enquanto o Windows Update está instalando ou há uma reinicialização pendente.
+Veja a etapa de limpeza no `WinAutoRepair-Summary.json` ou no log. Arquivos mais novos que **Keep temporary, cache and log files newer than N days** e itens da Lixeira mais novos que o limite da Lixeira são mantidos, e arquivos em uso são contados como `in use/skipped`. O cache de download do Windows Update é ignorado enquanto o Windows Update está instalando ou há uma reinicialização pendente. As pastas de **Never clean these folders or files** também são mantidas, e os manipuladores da Limpeza de Disco que atuam nelas são ignorados.
+
+### A limpeza termina com "Something else is using the space."
+
+A política [Clean up when disk space is low](pt-BR-Politica-Pouco-Espaco-em-Disco) executou uma limpeza, e a unidade do sistema continua abaixo do limite. O espaço está ocupado por algo em que a limpeza não mexe, como arquivos dos usuários, uma máquina virtual ou um banco de dados. Veja **Settings** > **System** > **Storage** no dispositivo. Se muitos dispositivos mostram isso, o limite está alto demais para as unidades deles.
 
 ## Autoatualização
 
@@ -126,6 +172,7 @@ A origem não publica o SHA-256 do pacote e a política não fixa um thumbprint 
 
 | Mensagem após `Update package REJECTED:` | Correção |
 |---|---|
+| `the signer thumbprint in the policy is not one (40 hexadecimal digits). ...` | Corrija **Signer certificate thumbprint (optional):** ou deixe o campo vazio. |
 | `SHA-256 mismatch (expected ..., got ...).` | O arquivo e o hash não correspondem. Substitua os dois a partir da mesma versão. |
 | `Authenticode signature invalid or missing: ...` | Há um thumbprint fixado, mas o pacote não está assinado, ou a cadeia dele não é confiável no dispositivo. |
 | `signer certificate (...) does not match the required thumbprint.` | O pacote foi assinado com outro certificado. Atualize o thumbprint fixado. |
@@ -136,13 +183,15 @@ A origem não publica o SHA-256 do pacote e a política não fixa um thumbprint 
 
 As autoatualizações agendadas nunca baixam em uma conexão limitada. A atualização é executada quando o dispositivo está em uma rede não limitada. Para atualizar agora, execute `WinAutoRepair.exe update --now`.
 
-### O log mostra "Version 1.1.1 failed 2 times on this device; skipped until a newer version is released (or run 'WinAutoRepair.exe update --now')."
+### O log mostra "Version 1.2.1 failed 2 times on this device; skipped until a newer version is released (or run 'WinAutoRepair.exe update --now')."
 
 O Windows Installer falhou duas vezes com essa versão. Leia o `WinAutoRepair-SelfUpdate-msiexec.log` na pasta de logs (procure por `return value 3`), corrija a causa e depois execute `WinAutoRepair.exe update --now`.
 
 ### `update --check` falha com "Failed to check/download the update: ..."
 
 O dispositivo não consegue acessar a origem. Teste a mesma URL no dispositivo com `Invoke-WebRequest`, confira o proxy do WinHTTP (`netsh winhttp show proxy`) e, no caso de um compartilhamento, confira se a conta do computador consegue lê-lo.
+
+Se `Source` mostra `'...' (not a valid source)`, o texto em **Source (empty = official GitHub releases):** não é um repositório do GitHub, um endereço `https://` nem uma pasta. O agente não tenta adivinhar: corrija o texto na política.
 
 ## Desinstalação
 

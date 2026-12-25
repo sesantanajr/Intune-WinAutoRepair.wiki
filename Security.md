@@ -9,7 +9,7 @@ The agent runs as LocalSystem on every managed device, deletes files in user pro
 | Part | Runs as | Started by |
 |---|---|---|
 | The service | LocalSystem | The Service Control Manager, at boot (delayed start). |
-| DISM, SFC, `cleanmgr.exe`, `taskkill.exe` | LocalSystem, child processes of the service | The service, from `%SystemRoot%\System32` by full path. |
+| DISM, SFC, `cleanmgr.exe`, `chkdsk.exe`, `taskkill.exe` | LocalSystem, child processes of the service | The service, from `%SystemRoot%\System32` by full path. |
 | `msiexec.exe` for a self-update | LocalSystem | The service, after the package passed its checks. |
 | `WinAutoRepair.exe` console commands | The administrator who runs them | An elevated prompt. `run`, `trigger` and `update` refuse to run without elevation. |
 | `uninstall-check` and `cleanup-uninstall` | LocalSystem | Windows Installer, as deferred custom actions without impersonation. |
@@ -20,7 +20,7 @@ The agent opens no network port and has no user interface. It does not send tele
 
 - **The policy key** `HKLM\SOFTWARE\Policies\WinAutoRepair`. Only SYSTEM and administrators can write there. Anyone who can write the policy key can already run code as SYSTEM, so the agent treats its values as trusted configuration, but still checks every range and type.
 - **Its state key** `HKLM\SOFTWARE\WinAutoRepair`, writable only by SYSTEM and administrators under the default permissions of `HKLM\SOFTWARE`.
-- **The update source you configure**, and only for packages that pass the integrity, identity and version checks.
+- **The update source you configure**, and only for packages that pass the integrity, identity and version checks. A source or a signer thumbprint with a typing error blocks updates; the agent never replaces it with the official source or skips the signer check.
 - **Windows components** in `%SystemRoot%\System32`, always started by full path.
 
 ## Limits on what it does
@@ -30,6 +30,7 @@ The agent opens no network port and has no user interface. It does not send tele
 - It never follows a junction or symbolic link. A cleanup folder that resolves somewhere else, through a link on the folder or on a parent, is skipped and logged.
 - Each file is opened without following reparse points, checked through the open handle (not a link, a single hard link, its final path still inside the expected folder) and deleted through the same handle. A swap between the check and the delete does not redirect the delete.
 - Files that are in use are skipped.
+- Folders and files that the policy excludes are never opened for deletion. A Disk Cleanup handler that would clean inside an excluded folder does not run.
 
 **The execution lock cannot be squatted.** The mutex `Global\WinAutoRepair.Execution` is created with access for SYSTEM and Administrators only. A mutex with the same name created by another account is ignored, so a standard user cannot block maintenance.
 
@@ -50,6 +51,12 @@ The download folder `C:\Program Files\WinAutoRepair\Updates` is restricted to SY
 
 What this protects against: a tampered download, a compromised mirror that does not also control the hash, a redirect to plain HTTP, and an attempt to install an older, vulnerable build. What it does not protect against: an attacker who controls the source and its hash together, such as the GitHub account that publishes the releases or the share you configured. Pin a version for production rings, keep write access to internal sources limited, and sign your own builds if you rebuild the agent. The official releases are not Authenticode-signed; their integrity rests on the SHA-256 published in each release.
 
+Each release also has a build provenance attestation, signed through GitHub, which proves that the release workflow of the repository built the files from the tagged source. Check it before you import a build into Intune or copy it to your own update source:
+
+```powershell
+gh attestation verify .\WinAutoRepair.msi --repo sesantanajr/Intune-WinAutoRepair
+```
+
 ## Uninstall protection is not a boundary
 
 [Uninstall protection](Policy-Uninstall-Protection) stops users and mistakes, not administrators. A local administrator can take ownership of the policy key, stop and disable the service, or remove the product with Windows Installer tools. Treat it as a guard against accidental removal and as an audit trail (events 1022 and 1023), not as tamper protection.
@@ -59,7 +66,8 @@ Store the password as a `sha256:` hash. A plain password is readable in the regi
 ## Data on the device
 
 - The logs contain the computer name, file system paths (including user profile folder names), Windows component names and the results of DISM and SFC. They contain no file contents and no user data.
-- `WinAutoRepair-Summary.json` contains the computer name and the results of the last run.
+- `WinAutoRepair-Summary.json` contains the computer name, the results of the last run and a one-line summary of the last 10 runs.
+- With [Wait until nobody is using the device](Policy-Wait-for-the-User), the agent asks Windows whether a session is unlocked. It does not read or record who is signed in.
 - `WinAutoRepair.exe policy` and the logs never print the uninstall password.
 - Uninstalling the agent removes its state key but leaves the logs.
 
@@ -70,6 +78,7 @@ Store the password as a `sha256:` hash. A plain password is readable in the regi
 - If you host your own update source, give the devices read access and nobody else write access.
 - Limit who can edit the Intune profiles and the Win32 app; they control what runs as SYSTEM on every device.
 - Watch events 1022 (blocked removal) and 1034 (rejected update package) in your SIEM.
+- Read the `WARNING:` lines of `WinAutoRepair.exe policy` on a pilot device after each change of a profile.
 
 ## Related pages
 

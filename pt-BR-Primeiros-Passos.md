@@ -8,7 +8,7 @@ Esta página leva um dispositivo de teste do zero até a primeira execução de 
 
 | Item | Requisito |
 |---|---|
-| Windows | Windows 11, versão 24H2 (build 26100) ou posterior, 64 bits. Confira com `winver` ou `[Environment]::OSVersion.Version` no PowerShell. |
+| Windows | Windows 11, versão 24H2 (build 26100) ou posterior, 64 bits (x64). Confira com `winver` ou `[Environment]::OSVersion.Version` no PowerShell. |
 | .NET Framework | 4.8 ou posterior. O Windows 11 24H2 inclui o 4.8.1. |
 | Gerenciamento | Uma função do Intune que possa importar arquivos ADMX e criar perfis de configuração de dispositivo. Para a Política de Grupo, veja [Implantar com Política de Grupo (GPO)](pt-BR-Implantar-com-GPO). |
 | Rede | Nada para a limpeza de disco. O `DISM /RestoreHealth` baixa o conteúdo de reparo do Windows Update, a menos que você defina uma origem de reparo local em [System repair](pt-BR-Politica-Reparo-do-Sistema). A autoatualização, quando habilitada, precisa de acesso HTTPS à origem dela. |
@@ -93,7 +93,7 @@ O token de execução inicia uma execução por dispositivo. O agendamento em si
 
    Você vê `Enabled : 1` e `OperationMode : 4` na primeira chave, e `RunToken : test-01` e `Scope : 4` na segunda.
 
-3. O serviço monitora a chave de política e reage em poucos segundos. Confira o `status` de novo:
+3. O serviço monitora a chave de política e aplica uma mudança cerca de 10 segundos depois que o último valor foi gravado. Confira o `status` de novo:
 
    ```powershell
    & "$env:ProgramFiles\WinAutoRepair\WinAutoRepair.exe" status
@@ -111,7 +111,7 @@ O token de execução inicia uma execução por dispositivo. O agendamento em si
 
    ```text
    Maintenance enabled. The first run is the next occurrence: Weekly (Wed) at 02:00, random delay up to 30 min.
-   ==== WinAutoRepair 1.1.0 maintenance started | reason: OnDemand | mode: AuditOnly ====
+   ==== WinAutoRepair 1.2.0 maintenance started | reason: OnDemand | mode: AuditOnly ====
    Disk cleanup estimate (all profiles): Would free ...
    Running: dism.exe /Online /Cleanup-Image /ScanHealth /English /LogPath:"..." /LogLevel:3 (timeout 150 min)
    Running: sfc.exe /verifyonly (timeout 120 min)
@@ -121,12 +121,13 @@ O token de execução inicia uma execução por dispositivo. O agendamento em si
 5. Quando a execução terminar, leia o resultado:
 
    ```powershell
+   & "$env:ProgramFiles\WinAutoRepair\WinAutoRepair.exe" history
    Get-Content "$env:ProgramData\Microsoft\IntuneManagementExtension\Logs\WinAutoRepair-Summary.json"
    Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'WinAutoRepair' } -MaxEvents 5 |
        Format-List TimeCreated, Id, Message
    ```
 
-   O evento 1010 marca o início, e o evento 1000 (sucesso), 1001 (aviso) ou 1002 (falha) marca o fim. Uma auditoria que encontra corrupção termina com um aviso: o `DISM ScanHealth` reporta `Repairable` ou o `SFC /verifyonly` reporta violações de integridade. É esse o resultado que você procura em um dispositivo que precisa de reparo.
+   O `history` lista as últimas 10 execuções, da mais nova para a mais antiga. O evento 1010 marca o início, e o evento 1000 (sucesso), 1001 (aviso) ou 1002 (falha) marca o fim. Uma auditoria que encontra corrupção termina com um aviso: o `DISM ScanHealth` reporta `Repairable` ou o `SFC /verifyonly` reporta violações de integridade. É esse o resultado que você procura em um dispositivo que precisa de reparo.
 
 ![WinAutoRepair.exe status em um dispositivo configurado](images/screens/console-status.png)
 

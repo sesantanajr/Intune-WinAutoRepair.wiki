@@ -75,6 +75,8 @@ A run counts as on time for 20 minutes after its start time (the scheduled time 
 - With **Run as soon as possible if the device was off or asleep at the scheduled time** checked, the run starts 5 minutes after the device boots or resumes. Only the most recent missed occurrence runs, once. An occurrence older than 30 days is skipped.
 - Unchecked, the missed occurrence is skipped and the device waits for the next one.
 
+A run that [waits for the user](Policy-Wait-for-the-User) was not missed. It starts when the device is free, also with catch-up off, and keeps the reason `Scheduled`. The same goes for a run that came due while the agent was busy with another one: the 20 minutes count from the end of that work.
+
 ## How to configure it in Intune
 
 1. Open your profile at **Configuration settings** and go to **Computer Configuration** > **WinAutoRepair** > **Maintenance schedule**.
@@ -122,7 +124,7 @@ Laptops that go home in a bag miss a 02:00 slot every time and only run as catch
 | Random delay | 30 |
 | Catch-up | checked |
 
-DISM and SFC run hidden at below-normal priority, but they use disk and CPU. Pair this with **Require AC power** in [Power and network conditions](Policy-Power-and-Network-Conditions) so they run while the laptop is plugged in.
+DISM and SFC run hidden at below-normal priority, but they use disk and CPU. Pair this with **Require AC power** in [Power and network conditions](Policy-Power-and-Network-Conditions) so they run while the laptop is plugged in, and with [Wait until nobody is using the device](Policy-Wait-for-the-User) so they start when the user leaves.
 
 ### Shared devices every night, never during the day
 
@@ -153,7 +155,7 @@ Log lines (components `Policy`, `Schedule` and `Engine`):
 
 ```text
 Schedule changed: Monthly (3rd Wed) at 02:00, random delay up to 60 min.
-==== WinAutoRepair 1.1.0 maintenance started | reason: CatchUp | mode: Full ====
+==== WinAutoRepair 1.2.0 maintenance started | reason: CatchUp | mode: Full ====
 Scheduled occurrence: 2026-12-16 02:00
 Occurrence 2026-12-16 02:00 was missed and catch-up is off. Waiting for the next one.
 Occurrence 2026-10-21 02:00 is older than 30 days. Skipped.
@@ -166,7 +168,9 @@ The reason is `Scheduled` for an on-time run and `CatchUp` for a run after the d
 - The schedule is ignored while **Enable automatic maintenance** is not enabled. [Run maintenance now](Policy-Run-Maintenance-Now) and `WinAutoRepair.exe trigger` do not depend on it.
 - A run deferred by [Power and network conditions](Policy-Power-and-Network-Conditions) stays due. With catch-up unchecked, a deferral that lasts more than 20 minutes past that start time skips the occurrence.
 - Changing only the catch-up checkbox does not reset the schedule. Changing any other field does, and the first run is the next occurrence.
-- Times follow the device clock and time zone. A device that moves to another time zone runs at the set time in the new zone.
+- Times follow the device clock and time zone. A device that moves to another time zone runs at the set time in the new zone, and an occurrence that already ran does not run again there.
+- When daylight saving skips the set time, the run starts at the moved time: 02:30 becomes 03:30. When daylight saving repeats the set time, the run starts once, the second time.
+- If the device clock was ahead when a run was recorded, the schedule goes on from the corrected clock after the device has been up with it for two hours. The log then shows `The device clock was ahead when the last run was recorded (2027-03-14). The schedule goes on from the current clock.`
 - A cycle interrupted by a restart resumes after the next boot; it does not wait for the next occurrence. See [How it works](How-It-Works#checkpoints-and-resume).
 
 ## Related pages

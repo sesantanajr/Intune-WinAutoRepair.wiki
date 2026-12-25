@@ -75,6 +75,8 @@ Uma execução conta como no horário por 20 minutos depois do horário de iníc
 - Com **Run as soon as possible if the device was off or asleep at the scheduled time** marcada, a execução começa 5 minutos depois que o dispositivo inicializa ou volta da suspensão. Só a ocorrência perdida mais recente é executada, uma vez. Uma ocorrência com mais de 30 dias é ignorada.
 - Desmarcada, a ocorrência perdida é ignorada e o dispositivo espera a próxima.
 
+Uma execução que [espera o usuário](pt-BR-Politica-Esperar-o-Usuario) não foi perdida. Ela começa quando o dispositivo fica livre, mesmo com o catch-up desmarcado, e mantém o motivo `Scheduled`. O mesmo vale para uma execução que chegou na hora enquanto o agente estava ocupado com outra: os 20 minutos contam a partir do fim desse trabalho.
+
 ## Configurar no Intune
 
 1. Abra o perfil em **Configuration settings** e vá até **Computer Configuration** > **WinAutoRepair** > **Maintenance schedule**.
@@ -122,7 +124,7 @@ Notebooks que vão para casa na mochila perdem o horário das 02:00 todas as vez
 | Random delay | 30 |
 | Catch-up | marcada |
 
-O DISM e o SFC rodam ocultos, com prioridade abaixo do normal, mas usam disco e CPU. Combine com **Require AC power** em [Power and network conditions](pt-BR-Politica-Energia-e-Rede) para que rodem com o notebook na tomada.
+O DISM e o SFC rodam ocultos, com prioridade abaixo do normal, mas usam disco e CPU. Combine com **Require AC power** em [Power and network conditions](pt-BR-Politica-Energia-e-Rede), para que rodem com o notebook na tomada, e com [Wait until nobody is using the device](pt-BR-Politica-Esperar-o-Usuario), para que comecem quando a pessoa se afastar.
 
 ### Dispositivos compartilhados toda noite, nunca durante o dia
 
@@ -153,7 +155,7 @@ Linhas do log (componentes `Policy`, `Schedule` e `Engine`):
 
 ```text
 Schedule changed: Monthly (3rd Wed) at 02:00, random delay up to 60 min.
-==== WinAutoRepair 1.1.0 maintenance started | reason: CatchUp | mode: Full ====
+==== WinAutoRepair 1.2.0 maintenance started | reason: CatchUp | mode: Full ====
 Scheduled occurrence: 2026-12-16 02:00
 Occurrence 2026-12-16 02:00 was missed and catch-up is off. Waiting for the next one.
 Occurrence 2026-10-21 02:00 is older than 30 days. Skipped.
@@ -166,7 +168,9 @@ O motivo (`reason`) é `Scheduled` para uma execução no horário e `CatchUp` p
 - O agendamento é ignorado enquanto **Enable automatic maintenance** não estiver habilitada. [Run maintenance now](pt-BR-Politica-Executar-Agora) e `WinAutoRepair.exe trigger` não dependem dela.
 - Uma execução adiada por [Power and network conditions](pt-BR-Politica-Energia-e-Rede) continua pendente. Com o catch-up desmarcado, um adiamento que passa de 20 minutos depois desse horário de início descarta a ocorrência.
 - Alterar só a caixa de seleção do catch-up não zera o agendamento. Alterar qualquer outro campo zera, e a primeira execução é a próxima ocorrência.
-- Os horários seguem o relógio e o fuso horário do dispositivo. Um dispositivo que muda de fuso horário executa no horário definido no novo fuso.
+- Os horários seguem o relógio e o fuso horário do dispositivo. Um dispositivo que muda de fuso horário executa no horário definido no novo fuso, e uma ocorrência que já foi executada não se repete nele.
+- Quando o horário de verão pula o horário definido, a execução começa no horário deslocado: 02:30 vira 03:30. Quando o horário de verão repete o horário definido, a execução começa uma vez só, na segunda passagem.
+- Se o relógio do dispositivo estava adiantado quando uma execução foi registrada, o agendamento continua pelo relógio corrigido depois que o dispositivo fica duas horas ligado com ele. O log mostra, então, `The device clock was ahead when the last run was recorded (2027-03-14). The schedule goes on from the current clock.`
 - Um ciclo interrompido por uma reinicialização é retomado depois da próxima inicialização; ele não espera a próxima ocorrência. Veja [Como funciona](pt-BR-Como-Funciona#pontos-de-controle-e-retomada).
 
 ## Páginas relacionadas

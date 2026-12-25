@@ -25,13 +25,15 @@ Registry key: `HKLM\SOFTWARE\Policies\WinAutoRepair\UninstallProtection`
 | Setting | Allowed values | Default | Registry value |
 |---|---|---|---|
 | Policy state | **Enabled**, **Disabled**, **Not configured** | Not configured | `Enabled` (REG_DWORD): `1` Enabled, `0` Disabled |
-| Uninstall password (or `sha256:<hex>`): | Text, up to 128 characters: `sha256:` followed by 64 hexadecimal characters, or the plain password | empty | `Password` (REG_SZ) |
+| Uninstall password (or `sha256:<hex>`): | Text, up to 128 characters: `sha256:` followed by 64 hexadecimal characters, or the plain password. Required. | empty | `Password` (REG_SZ) |
 
 ## Enabled, Disabled and Not configured
 
 **Enabled** with a password: `msiexec /x`, **Settings** > **Apps** > **Installed apps** and **Programs and Features** fail unless the password is passed in the `UNINSTALL_PASSWORD` property. An upgrade to a newer MSI, from Intune or from [Agent self-update](Policy-Agent-Self-Update), is never blocked.
 
-**Enabled** with an empty password: no protection. `status` shows `Uninstall protection : Off`.
+**Enabled** with an empty password: no protection. `status` shows `Uninstall protection : Off`, and `WinAutoRepair.exe policy` shows a warning. The templates of version 1.2 no longer let you save the policy without a password; a profile made with the older ones may still have none.
+
+**Enabled** with `sha256:` and anything but 64 hexadecimal characters after it: no password is accepted until you correct the value. `WinAutoRepair.exe policy` shows a warning.
 
 **Disabled** and **Not configured**: the agent can be removed normally.
 
@@ -93,7 +95,8 @@ Find the product code in the registry:
 Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\* |
     Where-Object DisplayName -eq 'WinAutoRepair' | Select-Object PSChildName, DisplayVersion
 ```
- A removal from **Settings** > **Apps** cannot pass the password and is always blocked while protection is on.
+
+A removal from **Settings** > **Apps** cannot pass the password and is always blocked while protection is on.
 
 ## What you see on the device
 
@@ -102,6 +105,8 @@ Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\* |
 ```text
   Uninstall protection    : On
 ```
+
+Without elevation the line reads `Unknown (open an elevated prompt to see it)`, because standard users cannot read the key.
 
 `WinAutoRepair.exe policy` never prints the password.
 
@@ -121,7 +126,7 @@ Uninstall password accepted; removal allowed.
 |---|---|---|
 | 1022 | Warning | `WinAutoRepair: uninstall blocked by the 'Uninstall protection' policy (no password was supplied).` or `(the password is wrong).` |
 | 1023 | Information | `WinAutoRepair: uninstall authorized with the policy password.` |
-| 1021 | Information | `WinAutoRepair 1.1.0 uninstalled (MSI).` |
+| 1021 | Information | `WinAutoRepair 1.2.0 uninstalled (MSI).` |
 
 `msiexec` returns 1603 for a blocked removal. In a verbose `msiexec` log (`/l*v`), the action that failed is `CA_UninstallCheck`.
 

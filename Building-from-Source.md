@@ -7,22 +7,23 @@ This page is for contributors and for organizations that build and sign their ow
 ## Requirements
 
 - Windows 10 or 11, or Windows Server, with Windows PowerShell 5.1.
-- The [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0). The .NET Framework 4.8 reference assemblies and the WiX Toolset v5 SDK come from NuGet during the build; you do not install them separately.
+- The [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). The .NET Framework 4.8 reference assemblies and the WiX Toolset v5 SDK come from NuGet during the build; you do not install them separately.
 - Internet access for the first build, to restore NuGet packages and download `IntuneWinAppUtil.exe`.
 
-The unit tests also run on Linux and macOS with the .NET 10 SDK.
+The unit tests also run on Linux and macOS with the same SDK, on .NET 10 only.
 
 ## Repository layout
 
 | Folder | Content |
 |---|---|
-| `src/WinAutoRepair.Core` | The engine: policy model, scheduler, cleanup, repair, self-update, logging. Targets .NET Framework 4.8 and a modern .NET for the tests. |
+| `src/WinAutoRepair.Core` | The engine: policy model, scheduler, cleanup, repair, self-update, logging. Targets .NET Framework 4.8 and .NET 10, the second one only for the tests. |
 | `src/WinAutoRepair.Agent` | `WinAutoRepair.exe`: the Windows service and the command line (.NET Framework 4.8, x64). |
 | `installer` | The WiX v5 project that builds `WinAutoRepair.msi`. |
 | `ADMX` | `WinAutoRepair.admx` and `en-US\WinAutoRepair.adml`. |
 | `Intune` | Detection, uninstall, Remediations and compliance scripts. |
 | `tests` | xUnit tests (`WinAutoRepair.Core.Tests`) and the Pester end-to-end tests (`Integration.Windows.Tests.ps1`). |
-| `tools` | `Build-Release.ps1`, `New-PolicyReference.py` and the screenshot tooling. |
+| `tools` | `Build-Release.ps1`, `New-ReleaseNotes.ps1`, `New-PolicyReference.py` and the screenshot tooling. |
+| `docs` | Architecture, policy reference and, in `docs/decisions`, the reasons behind the larger decisions. |
 
 The product version is set once, in `WarVersion` in `Directory.Build.props`. The executable, the DLL and the MSI take it from there.
 
@@ -56,9 +57,9 @@ The files go to `.\dist`, which the script empties first.
 dotnet test WinAutoRepair.sln -c Release
 ```
 
-The unit tests cover the policy model and the ADMX, the scheduler, cleanup and uninstall protection, self-update and the power checks. They do not change the machine.
+On Windows the tests run twice: on .NET Framework 4.8, the runtime of the agent, and on .NET 10. They cover the policy model and the ADMX, the scheduler and the device clock, cleanup and uninstall protection, the results of DISM, SFC and chkdsk in several languages, self-update, and the power and user checks. They do not change the machine.
 
-`tests\Integration.Windows.Tests.ps1` installs the MSI, applies policies, runs real DISM and SFC repairs, interrupts and resumes a cycle, updates the agent from a local source and tests uninstall protection. It changes the machine it runs on and must run as SYSTEM. Run it only on a disposable virtual machine; the CI pipeline runs it on a fresh GitHub-hosted runner.
+`tests\Integration.Windows.Tests.ps1` installs the MSI, applies policies, runs real DISM and SFC repairs, interrupts and resumes a cycle, updates the published version 1.1.0 to the new build, updates the new build from a local source and tests uninstall protection. It changes the machine it runs on and must run as SYSTEM. Run it only on a disposable virtual machine. The CI pipeline runs it on fresh GitHub-hosted runners: Windows Server 2025, which has the build number of Windows 11 24H2, and Windows 11 on Arm, where Windows emulates the x64 agent.
 
 PowerShell scripts must pass PSScriptAnalyzer with the repository settings:
 
@@ -81,7 +82,7 @@ Keep the `UpgradeCode` in `installer\Package.wxs` unchanged. The agent's self-up
 
 ## Release
 
-Releases are built by GitHub Actions. Pushing a tag `v<version>` that matches `WarVersion` runs the tests, builds the files and publishes them as a GitHub release, including `WinAutoRepair-update.json` for self-update. A tag that does not match `WarVersion` fails the workflow.
+Releases are built by GitHub Actions. Pushing a tag `v<version>` that matches `WarVersion` runs the tests, builds the files, attests their provenance and publishes them as a GitHub release, including `WinAutoRepair-update.json` for self-update. The release notes come from the section of that version in `CHANGELOG.md` and `CHANGELOG.pt-BR.md`. A tag that does not match `WarVersion`, or a version without a section in both files, fails the workflow.
 
 ## Related pages
 

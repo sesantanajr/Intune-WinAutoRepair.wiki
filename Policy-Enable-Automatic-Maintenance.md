@@ -17,6 +17,8 @@ This policy turns scheduled maintenance on and selects what each cycle does. It 
 | **Disk cleanup only** | Disk cleanup and component store cleanup. No DISM or SFC repair. |
 | **Audit only** | An estimate of what cleanup would free, `DISM /ScanHealth` and `SFC /verifyonly`. Nothing on the device changes. |
 
+**Full** and **Repair only** also check the file system before DISM when [System repair](Policy-System-Repair) asks for it.
+
 ## Where to find it
 
 | Tool | Path |
@@ -41,6 +43,7 @@ Registry key: `HKLM\SOFTWARE\Policies\WinAutoRepair`
 **Disabled** and **Not configured** have the same effect: no scheduled runs and no catch-up runs. The service keeps working for everything else:
 
 - a new token in [Run maintenance now](Policy-Run-Maintenance-Now);
+- a cleanup by [Clean up when disk space is low](Policy-Low-Disk-Space);
 - `WinAutoRepair.exe trigger`, which then runs in **Full** mode, because the operation mode value is removed with the policy;
 - the resume of a cycle interrupted by a restart, and a repair that waits for a pending restart;
 - [Agent self-update](Policy-Agent-Self-Update) and [Uninstall protection](Policy-Uninstall-Protection).
@@ -99,13 +102,13 @@ When the policy arrives or changes, the log (component `Policy`) records it:
 
 ```text
 Maintenance enabled. The first run is the next occurrence: Weekly (Wed) at 02:00, random delay up to 30 min.
-Policy applied (maintenance enabled, mode Full, schedule Weekly (Wed) at 02:00, random delay up to 30 min, cleanup [TempFiles, BrowserCaches, WindowsUpdateFiles, ErrorReportsAndLogs, SystemCaches, RecycleBin], self-update off, uninstall protection off).
+Policy applied (maintenance enabled, mode Full, schedule Weekly (Wed) at 02:00, random delay up to 30 min, cleanup [TempFiles, BrowserCaches, WindowsUpdateFiles, ErrorReportsAndLogs, SystemCaches, RecycleBin], wait for the user off, low disk space cleanup off, self-update off, uninstall protection off).
 ```
 
 Each cycle starts and ends with these lines (component `Engine`):
 
 ```text
-==== WinAutoRepair 1.1.0 maintenance started | reason: Scheduled | mode: Full ====
+==== WinAutoRepair 1.2.0 maintenance started | reason: Scheduled | mode: Full ====
 ==== Maintenance finished: Success | duration 21m07s ====
 ```
 
@@ -124,6 +127,7 @@ Verbose logging adds lines that start with `  > ` (tool output, up to 350 lines 
 - One cycle runs at a time on a device. A cycle that starts while another is running logs `A maintenance cycle is already running on this device.` and ends.
 - Changing the mode does not affect a cycle in progress. A cycle resumed after a restart keeps the mode it started with.
 - Disabling the policy does not stop a cycle that has already started; it prevents the next one.
+- **Audit only** also turns off [Clean up when disk space is low](Policy-Low-Disk-Space), because nothing may change on the device.
 - `WinAutoRepair.exe run` in an elevated console refuses to start while this policy is not enabled, unless you add `--force`. See [Command line](Command-Line).
 - A cycle has a hard limit of 480 minutes. Each tool has its own timeout; see [How it works](How-It-Works#timeouts-and-fixed-values).
 - The log rotates at 5 MB and keeps four archives. Verbose logging on a whole fleet fills that space quickly.

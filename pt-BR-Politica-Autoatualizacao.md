@@ -26,8 +26,8 @@ Chave do Registro: `HKLM\SOFTWARE\Policies\WinAutoRepair\SelfUpdate`
 |---|---|---|---|
 | Estado da política | **Enabled**, **Disabled**, **Not configured** | Not configured | `Enabled` (REG_DWORD): `1` Enabled, `0` Disabled |
 | Source (empty = official GitHub releases): | Texto de até 1024 caracteres. Veja [Origens](#origens) | vazio | `Source` (REG_SZ) |
-| Pin to version (empty = latest): | Uma versão como `1.1.1`, com até 32 caracteres; um `v` inicial é ignorado | vazio | `TargetVersion` (REG_SZ) |
-| Signer certificate thumbprint (optional): | O thumbprint SHA-1 do certificado de assinatura de código, com até 128 caracteres; espaços são ignorados | vazio | `SignerThumbprint` (REG_SZ) |
+| Pin to version (empty = latest): | Uma versão como `1.2.1`, com até 32 caracteres; um `v` inicial é ignorado | vazio | `TargetVersion` (REG_SZ) |
+| Signer certificate thumbprint (optional): | O thumbprint SHA-1 do certificado de assinatura de código, com 40 dígitos hexadecimais; espaços e dois-pontos são ignorados | vazio | `SignerThumbprint` (REG_SZ) |
 | Frequency: | **Daily** (`1`), **Weekly (on the checked days)** (`2`), **Every two weeks (on the checked days)** (`3`), **Monthly, on a day of the month** (`4`), **Monthly, on the Nth checked weekday** (`5`), **Every N hours** (`6`) | Weekly (`2`) | `Frequency` (REG_DWORD) |
 | Hour (0-23, device local time): | 0 a 23 | `12` | `Hour` (REG_DWORD) |
 | Minute (0-59): | 0 a 59 | `0` | `Minute` (REG_DWORD) |
@@ -56,13 +56,15 @@ Os campos de agendamento funcionam como em [Maintenance schedule](pt-BR-Politica
 | `https://server/path/WinAutoRepair.msi` | O MSI. O hash vem de `SHA256SUMS.txt` ou de `WinAutoRepair.msi.sha256` na mesma pasta. |
 | `\\server\share\WinAutoRepair` ou `D:\Packages` | `WinAutoRepair.msi` nessa pasta (ou no caminho `.msi` que você informar), com `SHA256SUMS.txt` ou `WinAutoRepair.msi.sha256` ao lado |
 
-Com uma versão fixada e uma origem do GitHub, o agente lê o manifesto dessa versão (`releases/download/v1.1.1/WinAutoRepair-update.json`). Nas outras origens, o pacote encontrado precisa ser a versão fixada. As origens do GitHub usam somente downloads de versões publicadas, não a API do GitHub; assim, um parque atrás de um único endereço IP público não esbarra no limite de requisições da API.
+Qualquer outro texto não é uma origem. Nesse caso, o agente não se atualiza de lugar nenhum: ele nunca recorre às versões oficiais quando a sua própria origem tem um erro de digitação. O `WinAutoRepair.exe policy` mostra um aviso, e a verificação termina com o evento 1033.
+
+Com uma versão fixada e uma origem do GitHub, o agente lê o manifesto dessa versão (`releases/download/v1.2.1/WinAutoRepair-update.json`). Nas outras origens, o pacote encontrado precisa ser a versão fixada. As origens do GitHub usam somente downloads de versões publicadas, não a API do GitHub; assim, um parque atrás de um único endereço IP público não esbarra no limite de requisições da API.
 
 Um manifesto é um arquivo JSON pequeno. O `url` pode ser relativo ao manifesto e precisa usar HTTPS:
 
 ```json
 {
-  "version": "1.1.1",
+  "version": "1.2.1",
   "url": "WinAutoRepair.msi",
   "sha256": "<64 hexadecimal characters>"
 }
@@ -76,7 +78,7 @@ Antes de o `msiexec` rodar, o pacote precisa passar por todas as verificações 
 
 1. **Download.** O MSI é salvo em `C:\Program Files\WinAutoRepair\Updates`, uma pasta em que somente SYSTEM e Administrators podem gravar. Uma junction no lugar dela é recusada. Pacotes maiores que 100 MB são recusados.
 2. **Integridade.** Se a origem publica um SHA-256 para o pacote (no manifesto, em `SHA256SUMS.txt` ou em um arquivo `.sha256`), o arquivo precisa corresponder a ele. Se não publica nenhum, a política precisa fixar o thumbprint de um assinante. Um pacote sem nenhum dos dois é rejeitado: uma assinatura válida sozinha não basta, porque qualquer pessoa pode assinar um MSI.
-3. **Assinante.** Quando há um thumbprint definido, o MSI precisa ter uma assinatura Authenticode válida desse certificado exato (a cadeia precisa ser confiável no dispositivo; a revogação não é verificada). Essa verificação vale além do hash quando os dois existem.
+3. **Assinante.** Quando há um thumbprint definido, o MSI precisa ter uma assinatura Authenticode válida desse certificado exato (a cadeia precisa ser confiável no dispositivo; a revogação não é verificada). Essa verificação vale além do hash quando os dois existem. Um valor que não é um thumbprint bloqueia todas as atualizações até que você o corrija ou remova.
 4. **Identidade.** O `UpgradeCode` do MSI precisa ser `{7E6A94D8-4C3B-49A2-9E15-8D2B1F54C201}`, o `ProductName` precisa ser `WinAutoRepair` e o `ProductVersion` precisa ser igual à versão anunciada pelo manifesto.
 5. **Versão.** O pacote precisa ser mais novo que o agente instalado e igual à versão fixada, quando houver uma. Um downgrade nunca é instalado.
 
@@ -92,7 +94,7 @@ As versões oficiais não são assinadas com Authenticode. Com a origem padrão,
 - Um pacote rejeitado (hash, assinante, identidade) gera o evento 1034 e não é repetido até o próximo horário agendado.
 - Quando o `msiexec` retorna `1618` (outra instalação em andamento), a atualização é repetida após 30 minutos.
 - Uma instalação com falha gera o evento 1033 e é repetida após 60 minutos. Uma versão que falha duas vezes em um dispositivo é ignorada até que uma mais nova seja publicada ou até que um administrador execute `WinAutoRepair.exe update --now`.
-- Se a nova versão não confirmar em até 45 minutos, a atualização é marcada como falha.
+- Se a nova versão não confirmar em até 45 minutos, sem contar o tempo em suspensão, a atualização é marcada como falha.
 
 ## Configurar no Intune
 
@@ -118,7 +120,7 @@ O mesmo formulário no editor de Política de Grupo:
 | Configuração | Perfil piloto | Perfil de produção |
 |---|---|---|
 | Source | vazio | vazio |
-| Pin to version | vazio | `1.1.0` (a build validada pelo piloto) |
+| Pin to version | vazio | `1.2.0` (a build validada pelo piloto) |
 | Frequency / Days | Weekly / Tuesday | Weekly / Thursday |
 | Hour | 12 | 12 |
 
@@ -162,16 +164,16 @@ A cadeia de assinatura precisa ser confiável nos dispositivos.
   Update schedule         : Weekly (Tue) at 12:00, random delay up to 120 min
   Next check              : 2026-12-15 13:07
   Last check              : 2026-12-08 12:44:10 (UpToDate)
-  Detail                  : Agent is already on the latest version (1.1.0).
+  Detail                  : Agent is already on the latest version (1.2.0).
 ```
 
 Linhas de log (componente `SelfUpdate`):
 
 ```text
 Self-update schedule: Weekly (Tue) at 12:00, random delay up to 120 min (source GitHub sesantanajr/Intune-WinAutoRepair (latest release)).
-Checking for agent update (reason: Scheduled, current version 1.1.0, source GitHub sesantanajr/Intune-WinAutoRepair (latest release)).
-Installing 1.1.1 (GitHub sesantanajr/Intune-WinAutoRepair (v1.1.1); SHA-256 verified). The service will be restarted by Windows Installer.
-Self-update completed: 1.1.0 -> 1.1.1.
+Checking for agent update (reason: Scheduled, current version 1.2.0, source GitHub sesantanajr/Intune-WinAutoRepair (latest release)).
+Installing 1.2.1 (GitHub sesantanajr/Intune-WinAutoRepair (v1.2.1); SHA-256 verified). The service will be restarted by Windows Installer.
+Self-update completed: 1.2.0 -> 1.2.1.
 Update package REJECTED: no integrity evidence: the source publishes no SHA-256 for the package (manifest, SHA256SUMS.txt or a .sha256 file) and the policy sets no signer thumbprint.
 Self-update deferred: metered network (limited/cellular connection) — waiting for an unmetered network.
 ```
@@ -190,7 +192,8 @@ Self-update deferred: metered network (limited/cellular connection) — waiting 
 - Uma versão fixada igual à instalada não faz nada.
 - A política Uninstall protection nunca bloqueia uma atualização.
 - Se o aplicativo Win32 do Intune detecta o agente pelo código de produto MSI, o Intune o reporta como ausente após uma autoatualização. Use o script de detecção pela versão; veja [Implantar com o Intune](pt-BR-Implantar-com-Intune#sobre-a-detecção-pela-versão).
-- `update --now` ignora o agendamento e as verificações de energia e rede, mas espera enquanto um ciclo de manutenção está em execução.
+- `update --now` ignora o agendamento e as verificações de energia e rede, mas espera enquanto um ciclo de manutenção está em execução. Um ciclo que só aguarda as condições dele não segura a atualização.
+- Uma atualização substitui o agente, não os modelos no Intune ou no Repositório Central. Uma versão nova funciona com os modelos antigos; veja [Atualizar os modelos](pt-BR-Implantar-com-Intune#atualizar-os-modelos).
 
 ## Páginas relacionadas
 

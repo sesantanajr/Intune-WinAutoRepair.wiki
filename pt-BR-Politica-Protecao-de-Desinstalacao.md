@@ -25,13 +25,15 @@ Chave do Registro: `HKLM\SOFTWARE\Policies\WinAutoRepair\UninstallProtection`
 | Configuração | Valores permitidos | Padrão | Valor do Registro |
 |---|---|---|---|
 | Policy state | **Enabled**, **Disabled**, **Not configured** | Not configured | `Enabled` (REG_DWORD): `1` Enabled, `0` Disabled |
-| Uninstall password (or sha256:&lt;hex&gt;): | Texto, até 128 caracteres: `sha256:` seguido de 64 caracteres hexadecimais, ou a senha em texto simples | vazio | `Password` (REG_SZ) |
+| Uninstall password (or sha256:&lt;hex&gt;): | Texto, até 128 caracteres: `sha256:` seguido de 64 caracteres hexadecimais, ou a senha em texto simples. Obrigatório. | vazio | `Password` (REG_SZ) |
 
 ## Enabled, Disabled e Not configured
 
 **Enabled** com senha: `msiexec /x`, **Settings** > **Apps** > **Installed apps** e **Programs and Features** falham, a menos que a senha seja passada na propriedade `UNINSTALL_PASSWORD`. Uma atualização para um MSI mais novo, pelo Intune ou pela [Agent self-update](pt-BR-Politica-Autoatualizacao), nunca é bloqueada.
 
-**Enabled** com a senha vazia: sem proteção. O `status` mostra `Uninstall protection : Off`.
+**Enabled** com a senha vazia: sem proteção. O `status` mostra `Uninstall protection : Off`, e o `WinAutoRepair.exe policy` mostra um aviso. Os modelos da versão 1.2 não deixam mais salvar a política sem senha; um perfil feito com os modelos anteriores ainda pode estar sem ela.
+
+**Enabled** com `sha256:` seguido de algo que não sejam 64 caracteres hexadecimais: nenhuma senha é aceita até que você corrija o valor. O `WinAutoRepair.exe policy` mostra um aviso.
 
 **Disabled** e **Not configured**: o agente pode ser removido normalmente.
 
@@ -104,6 +106,8 @@ Uma remoção feita em **Settings** > **Apps** não consegue informar a senha e 
   Uninstall protection    : On
 ```
 
+Sem elevação, a linha mostra `Unknown (open an elevated prompt to see it)`, porque usuários padrão não conseguem ler a chave.
+
 `WinAutoRepair.exe policy` nunca imprime a senha.
 
 Uma remoção bloqueada (componente `Uninstall`):
@@ -122,7 +126,7 @@ Uninstall password accepted; removal allowed.
 |---|---|---|
 | 1022 | Warning | `WinAutoRepair: uninstall blocked by the 'Uninstall protection' policy (no password was supplied).` ou `(the password is wrong).` |
 | 1023 | Information | `WinAutoRepair: uninstall authorized with the policy password.` |
-| 1021 | Information | `WinAutoRepair 1.1.0 uninstalled (MSI).` |
+| 1021 | Information | `WinAutoRepair 1.2.0 uninstalled (MSI).` |
 
 O `msiexec` retorna 1603 para uma remoção bloqueada. Em um log detalhado do `msiexec` (`/l*v`), a ação que falhou é `CA_UninstallCheck`.
 

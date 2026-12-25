@@ -10,7 +10,9 @@ No. It never restarts a device, never shows a window and never prompts. When a r
 
 ## Which Windows versions are supported?
 
-64-bit Windows 11, version 24H2 (build 26100) or later, with .NET Framework 4.8 or later, which is part of Windows 11. The MSI refuses older builds with exit code 1603. The automated tests run on Windows Server 2025, which has the same build number. ARM64 devices are not tested.
+64-bit (x64) Windows 11, version 24H2 (build 26100) or later, with .NET Framework 4.8 or later, which is part of Windows 11. The MSI refuses older builds with exit code 1603. The automated tests run on Windows Server 2025, which has the same build number.
+
+The agent is an x64 program, and x64 is the platform that the project is made for. On an Arm64 device, Windows 11 runs it with its x64 emulation. The end-to-end tests also run on Windows 11 on Arm, where the service needs about twice the memory.
 
 ## Do I need Intune?
 
@@ -26,11 +28,15 @@ It depends on the device and on what DISM finds. Cleanup usually takes a minute 
 
 ## Will users notice a cycle?
 
-DISM and SFC use disk and CPU, at below-normal priority. On a device that is in use, a cycle can make it slower for a while. Schedule maintenance outside working hours, or for laptops at a time they are on the charger, and keep the random delay so that devices on the same network do not download repair content together.
+DISM and SFC use disk and CPU, at below-normal priority. On a device that is in use, a cycle can make it slower for a while. Schedule maintenance outside working hours, or for laptops at a time they are on the charger, and keep the random delay so that devices on the same network do not download repair content together. If people work at the scheduled time, enable [Wait until nobody is using the device](Policy-Wait-for-the-User): the run then waits until they lock the device or leave.
 
 ## Does cleanup delete user files?
 
-It deletes temporary files, caches, crash dumps, logs, and Recycle Bin items deleted more than 30 days ago (configurable). It does not touch documents, downloads, desktop files, browser cookies, passwords, history or bookmarks. The full list is in [Disk cleanup](Policy-Disk-Cleanup#what-each-group-removes).
+It deletes temporary files, caches, crash dumps, logs, and Recycle Bin items deleted more than 30 days ago (configurable). It does not touch documents, downloads, desktop files, browser cookies, passwords, history or bookmarks. The full list is in [Disk cleanup](Policy-Disk-Cleanup#what-each-group-removes), which can also [leave folders alone](Policy-Disk-Cleanup#keep-folders-out-of-the-cleanup).
+
+## What happens when a device runs out of space between two runs?
+
+Nothing by default. With [Clean up when disk space is low](Policy-Low-Disk-Space) enabled, the agent cleans the device as soon as the free space falls below your threshold, at most once per interval.
 
 ## Does it install Windows updates?
 
@@ -52,9 +58,17 @@ No. It has no telemetry. Its only outbound connections are the self-update downl
 
 Either enable [Agent self-update](Policy-Agent-Self-Update), or upload each new release as a new Win32 app version and raise `$RequiredVersion` in the detection script. Do not mix both for the same devices without the version-based detection script; see [Deploy with Intune](Deploy-with-Intune#deploy-a-newer-build-with-intune).
 
+## Do I need the new templates to use version 1.2?
+
+No. Agent 1.2 works with the profiles and GPOs of version 1.1 and uses the defaults for the new settings. You need the new templates only to change those settings; see [Update the templates](Deploy-with-Intune#update-the-templates).
+
 ## Is the template available in other languages?
 
 The ADML is English only. Intune and the Group Policy editor show the English labels on every display language.
+
+## Why is the agent written in C# and not in Rust?
+
+Almost all the time of a run is spent in DISM, SFC and Disk Cleanup, which are Windows programs, so another language would not make maintenance faster. The .NET Framework 4.8 that the agent needs is part of Windows 11, and C# already is a memory-safe language. A rewrite would replace tested code and gain a smaller memory footprint. The [decision record](https://github.com/sesantanajr/Intune-WinAutoRepair/blob/main/docs/decisions/0001-csharp-or-rust.md) has the measurements and says when to look at the question again.
 
 ## How do I remove it?
 

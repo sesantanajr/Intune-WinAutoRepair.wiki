@@ -17,17 +17,19 @@ Copy-Item .\WinAutoRepair-ADMX\en-US\WinAutoRepair.adml (Join-Path $store 'en-US
 
 O modelo não precisa de nenhum outro arquivo ADMX. Só o ADML en-US é fornecido; o editor recorre a ele em estações de trabalho com outro idioma de exibição. Se o seu domínio não tem um Repositório Central, o editor lê `C:\Windows\PolicyDefinitions` no computador em que você o executa, e é nesse caminho que você precisa copiar os arquivos.
 
+Para atualizar os modelos, copie os dois arquivos da versão nova por cima dos antigos. As GPOs existentes mantêm as configurações, e as políticas e opções novas aparecem na próxima vez que o editor for aberto.
+
 ## Configurar as políticas em uma GPO
 
 1. No **Group Policy Management** (Console de Gerenciamento de Política de Grupo, GPMC), crie uma GPO como `WinAutoRepair - Pilot` e vincule-a à UO que contém as contas de computador do piloto.
 2. Edite a GPO e acesse **Computer Configuration** > **Policies** > **Administrative Templates** > **WinAutoRepair**.
 3. Abra cada política de que você precisa, selecione **Enabled**, defina as opções e selecione **OK**.
 
-![Editor de Política de Grupo com a categoria WinAutoRepair e suas oito políticas](images/screens/gpedit-tree.png)
+![Editor de Política de Grupo com a categoria WinAutoRepair e suas dez políticas](images/screens/gpedit-tree.png)
 
-As opções, os padrões e o texto de ajuda são os mesmos do Intune. As páginas de política mostram a caixa de diálogo do editor para as políticas de agendamento, limpeza de disco e autoatualização.
+As opções, os padrões e o texto de ajuda são os mesmos do Intune. As páginas de política mostram a caixa de diálogo do editor da maioria das políticas.
 
-Quando a GPO chega a um computador (na próxima atualização em segundo plano ou depois de `gpupdate /target:computer`), a Política de Grupo grava os valores em `HKLM\SOFTWARE\Policies\WinAutoRepair`. O agente monitora essa chave e aplica uma mudança em segundos; ele não depende de reiniciar o computador nem o serviço.
+Quando a GPO chega a um computador (na próxima atualização em segundo plano ou depois de `gpupdate /target:computer`), a Política de Grupo grava os valores em `HKLM\SOFTWARE\Policies\WinAutoRepair`. O agente monitora essa chave e aplica uma mudança cerca de 10 segundos depois que o último valor foi gravado; assim, ele nunca age com uma política gravada pela metade. Não é preciso reiniciar o computador nem o serviço.
 
 ## Instalar o MSI
 
@@ -50,7 +52,7 @@ Um script de inicialização roda como SYSTEM e acessa o compartilhamento com a 
 
 ```powershell
 $source  = '\\fileserver\Software\WinAutoRepair\WinAutoRepair.msi'
-$minimum = [version]'1.1.0.0'
+$minimum = [version]'1.2.0.0'
 $exe = Join-Path $env:ProgramFiles 'WinAutoRepair\WinAutoRepair.exe'
 $installed = if (Test-Path -LiteralPath $exe) { [version](Get-Item -LiteralPath $exe).VersionInfo.FileVersion } else { $null }
 if (-not $installed -or $installed -lt $minimum) {

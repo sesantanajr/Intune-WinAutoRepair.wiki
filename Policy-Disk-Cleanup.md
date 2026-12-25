@@ -9,6 +9,7 @@ This policy selects what disk cleanup removes and how old a file must be before 
 - Which of the cleanup groups run: temporary files, browser caches, Windows Update files, error reports and dumps, system caches and the Recycle Bin are on by default; the previous Windows installation, old driver packages and the component store reset base are off.
 - How long items stay in the Recycle Bin.
 - The minimum age of temporary, cache and log files.
+- Folders and files that cleanup leaves alone.
 
 Cleanup has three parts:
 
@@ -41,12 +42,13 @@ Registry key: `HKLM\SOFTWARE\Policies\WinAutoRepair\Cleanup`
 | Old driver packages | checked, unchecked | unchecked | `DriverPackages` (REG_DWORD) |
 | Reset base of the component store (updates can no longer be uninstalled) | checked, unchecked | unchecked | `ResetBase` (REG_DWORD) |
 | Keep temporary, cache and log files newer than N days (0-30): | 0 to 30 | `2` | `MinFileAgeDays` (REG_DWORD) |
+| Never clean these folders or files (full paths separated by ;): | Text, up to 1024 characters. See [Keep folders out of the cleanup](#keep-folders-out-of-the-cleanup). | empty | `ExcludedPaths` (REG_SZ) |
 
 ## Enabled, Disabled and Not configured
 
 **Enabled**: cleanup uses the checkboxes and values above. With every group unchecked, the native cleaner and the handlers do nothing.
 
-**Disabled** and **Not configured**: every group is on except **Previous Windows installation**, **Old driver packages** and **Reset base**. Recycle Bin items go after 30 days and other files after 2 days.
+**Disabled** and **Not configured**: every group is on except **Previous Windows installation**, **Old driver packages** and **Reset base**. Recycle Bin items go after 30 days and other files after 2 days. No folder is excluded.
 
 ## What each group removes
 
@@ -55,7 +57,7 @@ Registry key: `HKLM\SOFTWARE\Policies\WinAutoRepair\Cleanup`
 | Group | Native cleaner | Disk Cleanup handlers |
 |---|---|---|
 | Temporary files | `%SystemRoot%\Temp`, `%SystemRoot%\SystemTemp`, the Temp folders of the SYSTEM, LocalService and NetworkService profiles, and `AppData\Local\Temp` of each profile | Temporary Files, Temporary Setup Files, Active Setup Temp Folders, Old ChkDsk Files, Temporary Sync Files, Downloaded Program Files |
-| Browser caches | In each profile: `Cache`, `Code Cache`, `GPUCache` and the Dawn caches of every Microsoft Edge, Google Chrome and Brave profile, their `ShaderCache`, `GrShaderCache` and `GraphiteDawnCache`; the same folders of the new Microsoft Teams WebView; Firefox `cache2`; `AppData\Local\Microsoft\Windows\INetCache` | Internet Cache Files, Offline Pages Files |
+| Browser caches | In each profile: `Cache`, `Code Cache`, `GPUCache` and the Dawn caches of every Microsoft Edge, Google Chrome and Brave profile, their `ShaderCache`, `GrShaderCache` and `GraphiteDawnCache`; the same folders of the new Microsoft Teams and the new Outlook; Firefox `cache2`; `AppData\Local\Microsoft\Windows\INetCache` | Internet Cache Files, Offline Pages Files |
 | Windows Update files and component store cleanup | `%SystemRoot%\SoftwareDistribution\Download`, only while Windows Update is not installing and no restart is pending, and only files at least 3 days old | Delivery Optimization Files, BranchCache. Also enables component store cleanup. |
 | Error reports, crash dumps and setup logs | Windows Error Reporting `ReportArchive`, `ReportQueue` and `Temp` under `%ProgramData%\Microsoft\Windows\WER`, `ReportArchive` and `ReportQueue` of each profile, `AppData\Local\CrashDumps` of each profile, `%SystemRoot%\Minidump`, `*.dmp` in `%SystemRoot%\LiveKernelReports`, `%SystemRoot%\MEMORY.DMP`, and `CbsPersist_*` logs at least 7 days old in `%SystemRoot%\Logs\CBS` | Windows Error Reporting Files, System error memory dump files, System error minidump files, Setup Log Files, Windows Upgrade Log Files, Feedback Hub Archive log files, Diagnostic Data Viewer database files |
 | System caches | In each profile: `thumbcache_*.db` and `iconcache_*.db` (any age; Windows rebuilds them), `D3DSCache`, and the NVIDIA, AMD and Intel shader caches under `AppData\Local` | D3D Shader Cache, Windows Defender, RetailDemo Offline Content |
@@ -66,14 +68,31 @@ Registry key: `HKLM\SOFTWARE\Policies\WinAutoRepair\Cleanup`
 
 Browser cleanup removes cache folders only. Cookies, saved passwords, history, bookmarks and extensions live elsewhere in the browser profile and are never touched.
 
-The minimum file age applies to the native cleaner. A file is old enough when both its creation time and its last write time are older than the limit. The Disk Cleanup handlers apply their own Windows rules.
+The minimum file age applies to the native cleaner. A file is old enough when both its creation time and its last write time are older than the limit. The Disk Cleanup handlers apply their own Windows rules. An empty folder is removed only when it is older than the limit too, so a folder that an installer has just created stays.
+
+## Keep folders out of the cleanup
+
+Some applications keep working files in a temporary folder and expect to find them days later. List those folders or files in **Never clean these folders or files (full paths separated by ;):**. The setting needs version 1.2 or later of the agent and of the templates.
+
+| Entry | What it protects |
+|---|---|
+| `C:\Windows\Temp\Contoso` | The folder and everything inside it |
+| `%LOCALAPPDATA%\Temp\ContosoApp` | That folder in every user profile |
+| `C:\Windows\Temp\*.trace` | The files with that extension directly in `C:\Windows\Temp` |
+| `C:\Users\kiosk*` | The profiles whose folder name starts with `kiosk` |
+
+- Every entry is a full local path that starts with a drive letter. `*` and `?` match inside one name, never across a `\`.
+- `%USERPROFILE%`, `%LOCALAPPDATA%`, `%APPDATA%`, `%USERNAME%` and `%TEMP%` stand for the folders of every user, because the agent runs as SYSTEM. `%TEMP%` also covers `C:\Windows\Temp`. Machine variables such as `%SystemRoot%` and `%ProgramData%` work as usual.
+- An entry that is not a full local path protects nothing. The agent says so in the log and in `WinAutoRepair.exe policy`.
+- The Windows Disk Cleanup handlers cannot skip one folder. When an excluded path is inside a folder that a handler cleans, the whole handler is skipped, and the native cleaner does the part that it can.
+- Component store cleanup is not affected.
 
 ## Safety rules
 
 The agent runs as SYSTEM while most of these folders belong to users, so the native cleaner follows strict rules:
 
 - It deletes only inside the folders and file patterns above. It removes emptied subfolders but never the folder it was asked to clean.
-- It never follows a symbolic link or a junction. Linked subfolders are not entered, and a symbolic link to a file is removed as a link; its target is never touched.
+- It never follows a symbolic link or a junction. A link inside a cleanup folder is not entered. The link itself is removed when it is old enough, and its target is never touched.
 - Every file is opened, checked and deleted through the same handle. A file that is a reparse point, or that has more than one hard link, is skipped.
 - A cleanup folder that is itself redirected, by a junction on the folder or on a parent such as `AppData`, is skipped with a warning in the log.
 - Files in use or locked are skipped and counted as `in use/skipped`.
@@ -98,11 +117,12 @@ Component store cleanup runs after the repair, in **Full** and **Disk cleanup on
 3. Check the groups you want. The form opens with the defaults.
 4. Set **Recycle Bin: remove items deleted more than N days ago (0-365, 0 = all):** and **Keep temporary, cache and log files newer than N days (0-30):**.
 5. Check **Previous Windows installation**, **Old driver packages** or **Reset base** only after reading the recipes below.
-6. Select **OK**, then save the profile.
+6. If an application needs it, enter its folder in **Never clean these folders or files (full paths separated by ;):**.
+7. Select **OK**, then save the profile.
 
-![Disk cleanup with the default groups and values](images/intune/09-cleanup.png)
+![Disk cleanup with the default groups and values, with the templates of version 1.1](images/intune/09-cleanup.png)
 
-The same form in the Group Policy editor:
+The same form in the Group Policy editor, with the setting that version 1.2 adds:
 
 ![Disk cleanup in the Group Policy editor](images/screens/gpedit-cleanup.png)
 
@@ -127,6 +147,14 @@ Keep the defaults and shorten the retention:
 
 After this, **Settings** > **System** > **Recovery** > **Go back** is no longer available on those devices.
 
+### An application that keeps its work in a temporary folder
+
+A scanning application stores unfinished jobs in `AppData\Local\Temp\ScanJobs` of each user, and the default cleanup removes them after two days. Exclude that folder instead of turning off **Temporary files** for everybody:
+
+| Setting | Value |
+|---|---|
+| Never clean these folders or files | `%LOCALAPPDATA%\Temp\ScanJobs` |
+
 ### Developers who rely on browser caches
 
 Developers who run local web apps may not want their caches cleared every week. Uncheck **Browser caches** in a profile for their devices and keep the other groups.
@@ -149,6 +177,7 @@ Other lines you may see:
 Windows Update download cache skipped: servicing is busy or a restart is pending.
 Cleanup folder skipped: C:\Users\anna\AppData\Local\Temp (it is a junction or symbolic link); links are never followed.
 Disk Cleanup handlers run only in the SYSTEM service (use 'WinAutoRepair.exe trigger').
+Handlers skipped because they work in an excluded folder: Temporary Files
 ```
 
 In **Audit only** mode the step is `Disk cleanup estimate (all profiles)` and its detail starts with `Would free`. With verbose logging, each folder gets its own line with the number of files, the size and the files skipped.
@@ -158,6 +187,7 @@ In **Audit only** mode the step is `Disk cleanup estimate (all profiles)` and it
 ## Edge cases and limits
 
 - The audit estimate covers the native cleaner only. The handlers and component store cleanup are measured as the change in free space on the system drive while they run, so other disk activity at the same time affects their numbers.
+- Files with a path longer than 260 characters are cleaned like any other.
 - Recycle Bins on removable drives are not cleaned. Only fixed drives are.
 - **Reset base** cannot be undone: the updates installed at that time can no longer be uninstalled.
 - The handlers stop after 60 minutes; the step then ends as a warning with the space freed until then.
@@ -167,6 +197,7 @@ In **Audit only** mode the step is `Disk cleanup estimate (all profiles)` and it
 ## Related pages
 
 - [Enable automatic maintenance](Policy-Enable-Automatic-Maintenance)
+- [Clean up when disk space is low](Policy-Low-Disk-Space)
 - [System repair (DISM and SFC)](Policy-System-Repair)
 - [How it works](How-It-Works)
 - [Troubleshooting](Troubleshooting)

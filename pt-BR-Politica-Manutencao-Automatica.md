@@ -17,6 +17,8 @@ Esta política liga a manutenção agendada e define o que cada ciclo faz. É a 
 | **Disk cleanup only** | Limpeza de disco e limpeza do repositório de componentes. Sem reparo com DISM ou SFC. |
 | **Audit only** | Uma estimativa do que a limpeza liberaria, `DISM /ScanHealth` e `SFC /verifyonly`. Nada muda no dispositivo. |
 
+**Full** e **Repair only** também verificam o sistema de arquivos antes do DISM quando a política [System repair](pt-BR-Politica-Reparo-do-Sistema) pede isso.
+
 ## Onde encontrar
 
 | Ferramenta | Caminho |
@@ -41,6 +43,7 @@ Chave do Registro: `HKLM\SOFTWARE\Policies\WinAutoRepair`
 **Disabled** e **Not configured** têm o mesmo efeito: nenhuma execução agendada e nenhuma execução de recuperação. O serviço continua funcionando para todo o resto:
 
 - um novo token em [Run maintenance now](pt-BR-Politica-Executar-Agora);
+- uma limpeza de [Clean up when disk space is low](pt-BR-Politica-Pouco-Espaco-em-Disco);
 - `WinAutoRepair.exe trigger`, que então executa no modo **Full**, porque o valor do modo de operação é removido junto com a política;
 - a retomada de um ciclo interrompido por uma reinicialização e o reparo que aguarda uma reinicialização pendente;
 - [Agent self-update](pt-BR-Politica-Autoatualizacao) e [Uninstall protection](pt-BR-Politica-Protecao-de-Desinstalacao).
@@ -99,13 +102,13 @@ Quando a política chega ou muda, o log (componente `Policy`) registra:
 
 ```text
 Maintenance enabled. The first run is the next occurrence: Weekly (Wed) at 02:00, random delay up to 30 min.
-Policy applied (maintenance enabled, mode Full, schedule Weekly (Wed) at 02:00, random delay up to 30 min, cleanup [TempFiles, BrowserCaches, WindowsUpdateFiles, ErrorReportsAndLogs, SystemCaches, RecycleBin], self-update off, uninstall protection off).
+Policy applied (maintenance enabled, mode Full, schedule Weekly (Wed) at 02:00, random delay up to 30 min, cleanup [TempFiles, BrowserCaches, WindowsUpdateFiles, ErrorReportsAndLogs, SystemCaches, RecycleBin], wait for the user off, low disk space cleanup off, self-update off, uninstall protection off).
 ```
 
 Cada ciclo começa e termina com estas linhas (componente `Engine`):
 
 ```text
-==== WinAutoRepair 1.1.0 maintenance started | reason: Scheduled | mode: Full ====
+==== WinAutoRepair 1.2.0 maintenance started | reason: Scheduled | mode: Full ====
 ==== Maintenance finished: Success | duration 21m07s ====
 ```
 
@@ -124,6 +127,7 @@ O log detalhado adiciona linhas que começam com `  > ` (saída das ferramentas,
 - Só um ciclo roda por vez em um dispositivo. Um ciclo que começa enquanto outro está em execução registra `A maintenance cycle is already running on this device.` e termina.
 - Mudar o modo não afeta um ciclo em andamento. Um ciclo retomado depois de uma reinicialização mantém o modo com o qual começou.
 - Desabilitar a política não interrompe um ciclo que já começou; ela impede o próximo.
+- **Audit only** também desliga [Clean up when disk space is low](pt-BR-Politica-Pouco-Espaco-em-Disco), porque nada pode mudar no dispositivo.
 - `WinAutoRepair.exe run` em um console elevado se recusa a iniciar enquanto esta política não estiver habilitada, a menos que você adicione `--force`. Veja [Linha de comando](pt-BR-Linha-de-Comando).
 - Um ciclo tem limite rígido de 480 minutos. Cada ferramenta tem seu próprio tempo limite; veja [Como funciona](pt-BR-Como-Funciona#tempos-limite-e-valores-fixos).
 - O log é rotacionado em 5 MB e mantém quatro arquivos. O log detalhado em um parque inteiro enche esse espaço rapidamente.

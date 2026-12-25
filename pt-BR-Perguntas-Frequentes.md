@@ -10,7 +10,9 @@ Não. Ele nunca reinicia um dispositivo, nunca exibe janela e nunca faz pergunta
 
 ## Quais versões do Windows são compatíveis?
 
-Windows 11 de 64 bits, versão 24H2 (build 26100) ou posterior, com .NET Framework 4.8 ou posterior, que já faz parte do Windows 11. O MSI recusa builds mais antigas com o código de saída 1603. Os testes automatizados rodam no Windows Server 2025, que tem o mesmo número de build. Dispositivos ARM64 não foram testados.
+Windows 11 de 64 bits (x64), versão 24H2 (build 26100) ou posterior, com .NET Framework 4.8 ou posterior, que já faz parte do Windows 11. O MSI recusa builds mais antigas com o código de saída 1603. Os testes automatizados rodam no Windows Server 2025, que tem o mesmo número de build.
+
+O agente é um programa x64, e x64 é a plataforma para a qual o projeto é feito. Em um dispositivo Arm64, o Windows 11 o executa com a emulação de x64. Os testes de ponta a ponta também rodam no Windows 11 em Arm, onde o serviço precisa de cerca do dobro da memória.
 
 ## Preciso do Intune?
 
@@ -26,11 +28,15 @@ Depende do dispositivo e do que o DISM encontra. A limpeza costuma levar um ou d
 
 ## Os usuários percebem um ciclo?
 
-O DISM e o SFC usam disco e CPU, com prioridade abaixo do normal. Em um dispositivo em uso, um ciclo pode deixá-lo mais lento por um tempo. Agende a manutenção fora do horário de trabalho ou, no caso de notebooks, em um horário em que estejam no carregador, e mantenha o atraso aleatório para que dispositivos na mesma rede não baixem conteúdo de reparo ao mesmo tempo.
+O DISM e o SFC usam disco e CPU, com prioridade abaixo do normal. Em um dispositivo em uso, um ciclo pode deixá-lo mais lento por um tempo. Agende a manutenção fora do horário de trabalho ou, no caso de notebooks, em um horário em que estejam no carregador, e mantenha o atraso aleatório para que dispositivos na mesma rede não baixem conteúdo de reparo ao mesmo tempo. Se as pessoas trabalham no horário agendado, habilite [Wait until nobody is using the device](pt-BR-Politica-Esperar-o-Usuario): a execução, então, espera até que elas bloqueiem o dispositivo ou se afastem.
 
 ## A limpeza apaga arquivos do usuário?
 
-Ela apaga arquivos temporários, caches, dumps de falha, logs e itens da Lixeira excluídos há mais de 30 dias (configurável). Não toca em documentos, downloads, arquivos da área de trabalho, cookies, senhas, histórico nem favoritos do navegador. A lista completa está em [Disk cleanup](pt-BR-Politica-Limpeza-de-Disco#o-que-cada-grupo-remove).
+Ela apaga arquivos temporários, caches, dumps de falha, logs e itens da Lixeira excluídos há mais de 30 dias (configurável). Não toca em documentos, downloads, arquivos da área de trabalho, cookies, senhas, histórico nem favoritos do navegador. A lista completa está em [Disk cleanup](pt-BR-Politica-Limpeza-de-Disco#o-que-cada-grupo-remove), que também pode [deixar pastas de fora](pt-BR-Politica-Limpeza-de-Disco#deixar-pastas-fora-da-limpeza).
+
+## O que acontece quando um dispositivo fica sem espaço entre duas execuções?
+
+Por padrão, nada. Com [Clean up when disk space is low](pt-BR-Politica-Pouco-Espaco-em-Disco) habilitada, o agente limpa o dispositivo assim que o espaço livre fica abaixo do seu limite, no máximo uma vez por intervalo.
 
 ## O agente instala atualizações do Windows?
 
@@ -52,9 +58,17 @@ Não. Ele não tem telemetria. As únicas conexões de saída são os downloads 
 
 Habilite a política [Agent self-update](pt-BR-Politica-Autoatualizacao) ou envie cada versão publicada como uma nova versão do aplicativo Win32 e eleve o `$RequiredVersion` no script de detecção. Não misture os dois nos mesmos dispositivos sem o script de detecção pela versão; veja [Implantar com o Intune](pt-BR-Implantar-com-Intune#implantar-uma-versão-mais-nova-pelo-intune).
 
+## Preciso dos modelos novos para usar a versão 1.2?
+
+Não. O agente 1.2 funciona com os perfis e as GPOs da versão 1.1 e usa os padrões das configurações novas. Você só precisa dos modelos novos para mudar essas configurações; veja [Atualizar os modelos](pt-BR-Implantar-com-Intune#atualizar-os-modelos).
+
 ## O modelo está disponível em outros idiomas?
 
 O ADML existe só em inglês. O Intune e o editor de Política de Grupo mostram os rótulos em inglês em qualquer idioma de exibição.
+
+## Por que o agente é escrito em C# e não em Rust?
+
+Quase todo o tempo de uma execução é gasto no DISM, no SFC e na Limpeza de Disco, que são programas do Windows; outra linguagem não deixaria a manutenção mais rápida. O .NET Framework 4.8 de que o agente precisa faz parte do Windows 11, e o C# já é uma linguagem com segurança de memória. Uma reescrita trocaria código testado por um consumo de memória menor. O [registro da decisão](https://github.com/sesantanajr/Intune-WinAutoRepair/blob/main/docs/decisions/0001-csharp-or-rust.pt-BR.md) traz as medições e diz quando reavaliar a questão.
 
 ## Como removo o agente?
 

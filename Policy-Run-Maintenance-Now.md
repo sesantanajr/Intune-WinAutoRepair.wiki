@@ -8,7 +8,7 @@ This policy starts one maintenance run on the targeted devices as soon as they r
 
 - A **run token**: each new value starts exactly one run on each device that receives it.
 - The **scope** of that run, with the same four modes as the operation mode.
-- Whether the run ignores the power and network conditions.
+- Whether the run ignores the conditions: power, network, and [somebody using the device](Policy-Wait-for-the-User).
 
 The policy works even when [Enable automatic maintenance](Policy-Enable-Automatic-Maintenance) is not enabled. The run uses the current [Disk cleanup](Policy-Disk-Cleanup) and [System repair](Policy-System-Repair) settings.
 
@@ -26,20 +26,23 @@ Registry key: `HKLM\SOFTWARE\Policies\WinAutoRepair\OnDemand`
 | Setting | Allowed values | Default | Registry value |
 |---|---|---|---|
 | Policy state | **Enabled**, **Disabled**, **Not configured** | Not configured | `Enabled` (REG_DWORD): `1` Enabled, `0` Disabled |
-| Run token (change it to run again): | Text, up to 128 characters | empty | `RunToken` (REG_SZ) |
+| Run token (change it to run again): | Text, up to 128 characters. Required. | empty | `RunToken` (REG_SZ) |
 | Scope: | **Full: disk cleanup, then repair (DISM + SFC)** (`1`)<br>**Repair only (DISM + SFC)** (`2`)<br>**Disk cleanup only** (`3`)<br>**Audit only (report, change nothing)** (`4`) | Full (`1`) | `Scope` (REG_DWORD) |
-| Ignore power and network conditions for this run | checked (`1`), unchecked (`0`) | unchecked | `BypassSafeguards` (REG_DWORD) |
+| Ignore the conditions for this run (power, network, device in use) | checked (`1`), unchecked (`0`) | unchecked | `BypassSafeguards` (REG_DWORD) |
+
+The templates of version 1.1 call the last option **Ignore power and network conditions for this run**. It is the same value.
 
 ## Enabled, Disabled and Not configured
 
-**Enabled**: when the token in the policy differs from the last token the device ran, the service starts a run with the selected scope. The device records the token in `HKLM\SOFTWARE\WinAutoRepair\LastProcessedToken` when the run starts, so the same token does not run again on that device, even after a restart or after the policy is removed and assigned again. An empty token starts nothing.
+**Enabled**: when the token in the policy differs from the last token the device ran, the service starts a run with the selected scope. The device records the token in `HKLM\SOFTWARE\WinAutoRepair\LastProcessedToken` when the run starts, so the same token does not run again on that device, even after a restart or after the policy is removed and assigned again. An empty token starts nothing, and `WinAutoRepair.exe policy` warns about it.
 
 **Disabled** and **Not configured**: no on-demand runs.
 
-With **Ignore power and network conditions for this run** checked, the run starts and continues even:
+With **Ignore the conditions for this run** checked, the run starts and continues even:
 
 - on battery below the minimum charge, with **Require AC power** set, or with Battery Saver on;
 - on a metered network, where DISM would otherwise only scan;
+- while somebody is using the device, with [Wait until nobody is using the device](Policy-Wait-for-the-User) enabled;
 - with a restart pending, where the repair would otherwise wait for the next boot;
 - with less than 1 GB (1024 MB) free on the system drive, where the repair would otherwise fail its free-space check.
 
@@ -52,7 +55,7 @@ If such a run is interrupted by a shutdown or a service stop, it resumes after t
 3. Select **Enabled**.
 4. In **Run token (change it to run again):** enter a value you have not used before, such as the incident number.
 5. Select the **Scope**.
-6. Check **Ignore power and network conditions for this run** only if the run cannot wait (see the recipes).
+6. Check **Ignore the conditions for this run (power, network, device in use)** only if the run cannot wait (see the recipes).
 7. Select **OK**, save the profile and, to speed it up, sync the devices.
 
 ![Run maintenance now with a run token and scope Full](images/intune/11-on-demand.png)
@@ -70,7 +73,7 @@ Users of a line-of-business app report `0x800F081F` errors after an update, and 
 | Group | `INC-4711 affected devices` |
 | Run token | `INC-4711` |
 | Scope | Repair only (DISM + SFC) |
-| Ignore power and network conditions | unchecked |
+| Ignore the conditions for this run | unchecked |
 
 Devices that are on run within a minute of the policy sync; the others run when they come back. A device added to the group later runs the token once when it receives the policy. Read the result in the Remediations output or in `WinAutoRepair-Summary.json`.
 
@@ -84,14 +87,14 @@ A token runs once. To run again on the same group, change the token, for example
 
 ### Repair now, whatever the conditions
 
-For a security incident where the repair must not wait for a charger, an unmetered network or a restart, check **Ignore power and network conditions for this run**. Know what you accept: the repair runs on battery, DISM downloads repair content over a metered connection, and a repair with a restart pending can fail (for example DISM error `0x800F082F`) or remain incomplete until the device restarts.
+For a security incident where the repair must not wait for a charger, an unmetered network or a restart, check **Ignore the conditions for this run**. Know what you accept: the repair runs while people work and on battery, DISM downloads repair content over a metered connection, and a repair with a restart pending can fail (for example DISM error `0x800F082F`) or remain incomplete until the device restarts.
 
 ## What you see on the device
 
 The run starts with reason `OnDemand` and the scope as its mode:
 
 ```text
-==== WinAutoRepair 1.1.0 maintenance started | reason: OnDemand | mode: RepairOnly ====
+==== WinAutoRepair 1.2.0 maintenance started | reason: OnDemand | mode: RepairOnly ====
 ```
 
 Event 1010 carries the same reason and mode, and the end of the run raises event 1000, 1001 or 1002. After the run, `status` shows `Last reason : OnDemand`, and `WinAutoRepair-Summary.json` has `"reason": "OnDemand"` in `lastRun`. The token the device processed last is in the registry:
@@ -116,5 +119,6 @@ When conditions defer the run, the log shows `Maintenance deferred: ...` and eve
 
 - [Enable automatic maintenance](Policy-Enable-Automatic-Maintenance)
 - [Power and network conditions](Policy-Power-and-Network-Conditions)
+- [Wait until nobody is using the device](Policy-Wait-for-the-User)
 - [Logs, events and monitoring](Logs-Events-and-Monitoring)
 - [Troubleshooting](Troubleshooting)

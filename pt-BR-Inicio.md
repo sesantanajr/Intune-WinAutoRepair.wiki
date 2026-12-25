@@ -8,11 +8,13 @@ O WinAutoRepair é um agente de manutenção para Windows 11 que você implanta 
 
 O agente é um único serviço do Windows, o **WinAutoRepair Maintenance Agent**, que roda como LocalSystem. Ele nunca exibe janela, nunca faz perguntas ao usuário e nunca reinicia o dispositivo. Quando um reparo deixa uma reinicialização pendente, ele gera o evento 1004 e deixa a reinicialização por conta da sua própria política de reinicialização.
 
-Tudo o que o agente faz é controlado por oito políticas de computador em um único modelo ADMX. Sem nenhuma política, o serviço fica instalado e ocioso. Com **Enable automatic maintenance** habilitada, ele roda no agendamento, espera as condições de energia e rede que você definir, retoma um ciclo interrompido por uma reinicialização e pode se manter atualizado pelo feed de versões ou por uma origem que você hospeda.
+Tudo o que o agente faz é controlado por dez políticas de computador em um único modelo ADMX. Sem nenhuma política, o serviço fica instalado e ocioso. Com **Enable automatic maintenance** habilitada, ele roda no agendamento, espera as condições de energia e rede que você definir e, se você quiser, até que ninguém esteja usando o dispositivo, retoma um ciclo interrompido por uma reinicialização e pode se manter atualizado pelo feed de versões ou por uma origem que você hospeda.
 
-Esta wiki é o manual do administrador da versão 1.1.0. Comece por [Primeiros passos](pt-BR-Primeiros-Passos) e use as páginas de política como referência de cada configuração.
+Esta wiki é o manual do administrador da versão 1.2.0. Comece por [Primeiros passos](pt-BR-Primeiros-Passos) e use as páginas de política como referência de cada configuração.
 
-## Download (versão 1.1.0)
+Se você já usa a versão 1.1.0, leia [o que mudou](https://github.com/sesantanajr/Intune-WinAutoRepair/blob/main/CHANGELOG.pt-BR.md#120---2026-12-25) e [Atualizar os modelos](pt-BR-Implantar-com-Intune#atualizar-os-modelos). O agente se atualiza sozinho quando a política [Agent self-update](pt-BR-Politica-Autoatualizacao) está habilitada e continua funcionando com os modelos da versão 1.1.
+
+## Download (versão 1.2.0)
 
 | Arquivo | Para que serve |
 |---|---|
@@ -33,9 +35,15 @@ Para conferir um download, compare o hash dele com a linha do mesmo arquivo em `
 Select-String -Path .\SHA256SUMS.txt -Pattern 'WinAutoRepair.intunewin'
 ```
 
+Os arquivos da versão também têm um atestado de procedência do build (build provenance attestation). Ele prova que o fluxo de publicação deste repositório os gerou a partir do código marcado com a tag. Confira com a [GitHub CLI](https://cli.github.com):
+
+```powershell
+gh attestation verify .\WinAutoRepair.intunewin --repo sesantanajr/Intune-WinAutoRepair
+```
+
 ## Requisitos
 
-- Windows 11, versão 24H2 (build 26100) ou posterior, 64 bits. O MSI se recusa a instalar em uma build anterior e retorna o erro 1603.
+- Windows 11, versão 24H2 (build 26100) ou posterior, 64 bits (x64). O MSI se recusa a instalar em uma build anterior e retorna o erro 1603.
 - .NET Framework 4.8 ou posterior. O Windows 11 24H2 já inclui o 4.8.1.
 - Microsoft Intune (aplicativos Win32 e Imported Administrative templates) ou Política de Grupo do Active Directory.
 
@@ -54,13 +62,15 @@ Select-String -Path .\SHA256SUMS.txt -Pattern 'WinAutoRepair.intunewin'
 | [Enable automatic maintenance](pt-BR-Politica-Manutencao-Automatica) | Ativa a manutenção agendada e seleciona o modo de operação. |
 | [Maintenance schedule](pt-BR-Politica-Agendamento) | Quando a manutenção agendada roda, o atraso aleatório por dispositivo e a recuperação da execução perdida (catch-up). |
 | [Run maintenance now (on demand)](pt-BR-Politica-Executar-Agora) | Uma execução nos dispositivos de destino para cada novo token de execução. |
-| [Power and network conditions](pt-BR-Politica-Energia-e-Rede) | Energia da tomada, nível da bateria, Economia de bateria e redes limitadas. |
-| [System repair (DISM and SFC)](pt-BR-Politica-Reparo-do-Sistema) | De onde o DISM obtém os arquivos de reparo. |
-| [Disk cleanup](pt-BR-Politica-Limpeza-de-Disco) | O que a limpeza remove e qual idade os arquivos precisam ter. |
+| [Power and network conditions](pt-BR-Politica-Energia-e-Rede) | Energia da tomada, nível da bateria, Economia de bateria, redes limitadas e manter o dispositivo acordado. |
+| [Wait until nobody is using the device](pt-BR-Politica-Esperar-o-Usuario) | Segura uma execução enquanto alguém está usando o dispositivo. |
+| [System repair (DISM and SFC)](pt-BR-Politica-Reparo-do-Sistema) | De onde o DISM obtém os arquivos de reparo e uma verificação do sistema de arquivos antes do reparo. |
+| [Disk cleanup](pt-BR-Politica-Limpeza-de-Disco) | O que a limpeza remove, qual idade os arquivos precisam ter e em quais pastas ela não mexe. |
+| [Clean up when disk space is low](pt-BR-Politica-Pouco-Espaco-em-Disco) | Uma limpeza fora do agendamento quando a unidade do sistema fica sem espaço. |
 | [Agent self-update](pt-BR-Politica-Autoatualizacao) | De onde o agente obtém novas versões, fixação de versão, assinante e agendamento. |
 | [Uninstall protection](pt-BR-Politica-Protecao-de-Desinstalacao) | Uma senha para remover o agente. |
 
-A [Referência de políticas](pt-BR-Referencia-de-Politicas) lista todas as configurações das oito políticas em uma única tabela.
+A [Referência de políticas](pt-BR-Referencia-de-Politicas) lista todas as configurações das dez políticas em uma única tabela.
 
 **Operar**
 

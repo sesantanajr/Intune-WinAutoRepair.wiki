@@ -26,8 +26,8 @@ Registry key: `HKLM\SOFTWARE\Policies\WinAutoRepair\SelfUpdate`
 |---|---|---|---|
 | Policy state | **Enabled**, **Disabled**, **Not configured** | Not configured | `Enabled` (REG_DWORD): `1` Enabled, `0` Disabled |
 | Source (empty = official GitHub releases): | Text, up to 1024 characters. See [Sources](#sources) | empty | `Source` (REG_SZ) |
-| Pin to version (empty = latest): | A version such as `1.1.1`, up to 32 characters; a leading `v` is ignored | empty | `TargetVersion` (REG_SZ) |
-| Signer certificate thumbprint (optional): | The SHA-1 thumbprint of the code-signing certificate, up to 128 characters; spaces are ignored | empty | `SignerThumbprint` (REG_SZ) |
+| Pin to version (empty = latest): | A version such as `1.2.1`, up to 32 characters; a leading `v` is ignored | empty | `TargetVersion` (REG_SZ) |
+| Signer certificate thumbprint (optional): | The SHA-1 thumbprint of the code-signing certificate, 40 hexadecimal digits; spaces and colons are ignored | empty | `SignerThumbprint` (REG_SZ) |
 | Frequency: | **Daily** (`1`), **Weekly (on the checked days)** (`2`), **Every two weeks (on the checked days)** (`3`), **Monthly, on a day of the month** (`4`), **Monthly, on the Nth checked weekday** (`5`), **Every N hours** (`6`) | Weekly (`2`) | `Frequency` (REG_DWORD) |
 | Hour (0-23, device local time): | 0 to 23 | `12` | `Hour` (REG_DWORD) |
 | Minute (0-59): | 0 to 59 | `0` | `Minute` (REG_DWORD) |
@@ -56,13 +56,15 @@ The schedule fields work as in [Maintenance schedule](Policy-Maintenance-Schedul
 | `https://server/path/WinAutoRepair.msi` | The MSI. Its hash comes from `SHA256SUMS.txt` or `WinAutoRepair.msi.sha256` in the same folder. |
 | `\\server\share\WinAutoRepair` or `D:\Packages` | `WinAutoRepair.msi` in that folder (or the `.msi` path you give), with `SHA256SUMS.txt` or `WinAutoRepair.msi.sha256` next to it |
 
-With a pinned version and a GitHub source, the agent reads the manifest of that release instead (`releases/download/v1.1.1/WinAutoRepair-update.json`). With the other sources, the package it finds must be the pinned version. GitHub sources use only release downloads, not the GitHub API, so a fleet behind one public IP address does not run into the API rate limit.
+Any other text is not a source. The agent then updates from nowhere: it never falls back to the official releases when your own source has a typing error. `WinAutoRepair.exe policy` shows a warning, and the check ends with event 1033.
+
+With a pinned version and a GitHub source, the agent reads the manifest of that release instead (`releases/download/v1.2.1/WinAutoRepair-update.json`). With the other sources, the package it finds must be the pinned version. GitHub sources use only release downloads, not the GitHub API, so a fleet behind one public IP address does not run into the API rate limit.
 
 A manifest is a small JSON file. `url` may be relative to the manifest and must use HTTPS:
 
 ```json
 {
-  "version": "1.1.1",
+  "version": "1.2.1",
   "url": "WinAutoRepair.msi",
   "sha256": "<64 hexadecimal characters>"
 }
@@ -76,7 +78,7 @@ Before `msiexec` runs, the package must pass every check below. The first one th
 
 1. **Download.** The MSI is saved to `C:\Program Files\WinAutoRepair\Updates`, a folder that only SYSTEM and Administrators can write to. A junction in its place is refused. Packages larger than 100 MB are refused.
 2. **Integrity.** If the source publishes a SHA-256 for the package (in the manifest, in `SHA256SUMS.txt` or in a `.sha256` file), the file must match it. If it publishes none, the policy must pin a signer thumbprint. A package with neither is rejected: a valid signature alone is not enough, because anyone can sign an MSI.
-3. **Signer.** When a thumbprint is set, the MSI must carry a valid Authenticode signature (the chain must be trusted on the device; revocation is not checked) from that exact certificate. This check applies in addition to the hash when both exist.
+3. **Signer.** When a thumbprint is set, the MSI must carry a valid Authenticode signature (the chain must be trusted on the device; revocation is not checked) from that exact certificate. This check applies in addition to the hash when both exist. A value that is not a thumbprint blocks every update until you correct or remove it.
 4. **Identity.** The MSI's `UpgradeCode` must be `{7E6A94D8-4C3B-49A2-9E15-8D2B1F54C201}`, its `ProductName` must be `WinAutoRepair`, and its `ProductVersion` must equal the version the manifest announced.
 5. **Version.** The package must be newer than the installed agent, and equal to the pinned version when there is one. A downgrade is never installed.
 
@@ -92,7 +94,7 @@ The official releases are not Authenticode-signed. With the default source, the 
 - A rejected package (hash, signer, identity) raises event 1034 and is not retried until the next scheduled time.
 - When `msiexec` returns `1618` (another installation in progress), the update is retried after 30 minutes.
 - A failed installation raises event 1033 and is retried after 60 minutes. A version that fails twice on a device is skipped until a newer one is published, or until an administrator runs `WinAutoRepair.exe update --now`.
-- If the new version does not confirm within 45 minutes, the update is marked as failed.
+- If the new version does not confirm within 45 minutes, not counting the time asleep, the update is marked as failed.
 
 ## How to configure it in Intune
 
@@ -118,7 +120,7 @@ The same form in the Group Policy editor:
 | Setting | Pilot profile | Production profile |
 |---|---|---|
 | Source | empty | empty |
-| Pin to version | empty | `1.1.0` (the build the pilot validated) |
+| Pin to version | empty | `1.2.0` (the build the pilot validated) |
 | Frequency / Days | Weekly / Tuesday | Weekly / Thursday |
 | Hour | 12 | 12 |
 
@@ -162,16 +164,16 @@ The signing chain must be trusted on the devices.
   Update schedule         : Weekly (Tue) at 12:00, random delay up to 120 min
   Next check              : 2026-12-15 13:07
   Last check              : 2026-12-08 12:44:10 (UpToDate)
-  Detail                  : Agent is already on the latest version (1.1.0).
+  Detail                  : Agent is already on the latest version (1.2.0).
 ```
 
 Log lines (component `SelfUpdate`):
 
 ```text
 Self-update schedule: Weekly (Tue) at 12:00, random delay up to 120 min (source GitHub sesantanajr/Intune-WinAutoRepair (latest release)).
-Checking for agent update (reason: Scheduled, current version 1.1.0, source GitHub sesantanajr/Intune-WinAutoRepair (latest release)).
-Installing 1.1.1 (GitHub sesantanajr/Intune-WinAutoRepair (v1.1.1); SHA-256 verified). The service will be restarted by Windows Installer.
-Self-update completed: 1.1.0 -> 1.1.1.
+Checking for agent update (reason: Scheduled, current version 1.2.0, source GitHub sesantanajr/Intune-WinAutoRepair (latest release)).
+Installing 1.2.1 (GitHub sesantanajr/Intune-WinAutoRepair (v1.2.1); SHA-256 verified). The service will be restarted by Windows Installer.
+Self-update completed: 1.2.0 -> 1.2.1.
 Update package REJECTED: no integrity evidence: the source publishes no SHA-256 for the package (manifest, SHA256SUMS.txt or a .sha256 file) and the policy sets no signer thumbprint.
 Self-update deferred: metered network (limited/cellular connection) — waiting for an unmetered network.
 ```
@@ -190,7 +192,8 @@ Self-update deferred: metered network (limited/cellular connection) — waiting 
 - A pinned version equal to the installed one does nothing.
 - Uninstall protection never blocks an update.
 - If the Intune Win32 app detects the agent by MSI product code, Intune reports it as missing after a self-update. Use the version-based detection script; see [Deploy with Intune](Deploy-with-Intune#about-the-version-based-detection).
-- `update --now` skips the schedule and the power and network checks, but waits while a maintenance cycle runs.
+- `update --now` skips the schedule and the power and network checks, but waits while a maintenance cycle runs. A cycle that only waits for its conditions does not hold it back.
+- An update replaces the agent, not the templates in Intune or in the central store. A new version works with the old templates; see [Update the templates](Deploy-with-Intune#update-the-templates).
 
 ## Related pages
 

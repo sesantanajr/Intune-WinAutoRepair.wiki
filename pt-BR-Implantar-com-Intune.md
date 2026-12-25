@@ -7,11 +7,13 @@ Esta página cobre uma implantação em produção com o Microsoft Intune: o apl
 | Componente | O que faz | Onde no Intune |
 |---|---|---|
 | Aplicativo Win32 | Instala o `WinAutoRepair.msi` | **Apps** > **Windows** |
-| ADMX importado | Adiciona ao Intune as oito políticas do WinAutoRepair | **Devices** > **Configuration** > **Import ADMX** |
+| ADMX importado | Adiciona ao Intune as dez políticas do WinAutoRepair | **Devices** > **Configuration** > **Import ADMX** |
 | Perfil de configuração | Entrega os valores das suas políticas em `HKLM\SOFTWARE\Policies\WinAutoRepair` | **Devices** > **Configuration** |
 | Remediations e conformidade personalizada (opcional) | Reportam a integridade do agente e reiniciam o serviço quando necessário | **Devices** > **Scripts and remediations**, **Devices** > **Compliance** |
 
-O agente é instalado em standby. Ele não faz nada no agendamento até que o perfil habilite a política [Enable automatic maintenance](pt-BR-Politica-Manutencao-Automatica), então a ordem em que o aplicativo e o perfil chegam ao dispositivo não importa. Atribua os dois aos mesmos grupos de dispositivos: as oito políticas são políticas de computador.
+O agente é instalado em standby. Ele não faz nada no agendamento até que o perfil habilite a política [Enable automatic maintenance](pt-BR-Politica-Manutencao-Automatica), então a ordem em que o aplicativo e o perfil chegam ao dispositivo não importa. Atribua os dois aos mesmos grupos de dispositivos: as dez políticas são políticas de computador.
+
+As imagens do centro de administração do Intune nesta wiki foram feitas com os modelos da versão 1.1 e, por isso, mostram oito políticas. A versão 1.2 acrescenta **Wait until nobody is using the device** e **Clean up when disk space is low** à lista, e uma opção nova em três das outras políticas. As etapas são as mesmas.
 
 ## Antes de começar
 
@@ -74,10 +76,10 @@ Adicione `-LogDirectory C:\Windows\Temp\WinAutoRepair` para manter um log detalh
 
 Uma regra de detecção por código de produto MSI detecta uma build exata. Depois que o agente se atualiza sozinho, esse código de produto deixa de existir: o Intune reportaria o aplicativo como ausente e tentaria instalar o pacote mais antigo, que o MSI recusa como downgrade. O `Detect-WinAutoRepair.ps1` reporta o aplicativo como instalado quando as duas condições abaixo são verdadeiras:
 
-- O `C:\Program Files\WinAutoRepair\WinAutoRepair.exe` existe e a versão do arquivo é `1.1.0.0` ou posterior (`$RequiredVersion` no início do script).
+- O `C:\Program Files\WinAutoRepair\WinAutoRepair.exe` existe e a versão do arquivo é `1.2.0.0` ou posterior (`$RequiredVersion` no início do script).
 - O serviço `WinAutoRepair` está registrado.
 
-Em seguida, o script grava uma linha como `WinAutoRepair 1.1.0.0 installed (Service: Running)` e encerra com `0`. Eleve o `$RequiredVersion` somente quando quiser que o Intune, e não a autoatualização, leve os dispositivos para uma build mais nova. Um aplicativo de linha de negócios (MSI) não serve: ele sempre detecta pelo código de produto e não consegue executar o script de desinstalação.
+Em seguida, o script grava uma linha como `WinAutoRepair 1.2.0.0 installed (Service: Running)` e encerra com `0`. Eleve o `$RequiredVersion` somente quando quiser que o Intune, e não a autoatualização, leve os dispositivos para uma build mais nova. Um aplicativo de linha de negócios (MSI) não serve: ele sempre detecta pelo código de produto e não consegue executar o script de desinstalação.
 
 ## Importar o modelo ADMX
 
@@ -98,9 +100,9 @@ O modelo é independente e não precisa de nenhum outro arquivo ADMX. Só um ADM
    ![Criação do perfil: Windows 10 and later, Templates, Imported Administrative templates](images/intune/02-create-profile.png)
 
 3. Em **Basics**, dê ao perfil o nome do anel que ele atende, por exemplo `WinAutoRepair - Pilot`, e selecione **Next**.
-4. Em **Configuration settings**, abra **Computer Configuration** > **WinAutoRepair**. As oito configurações começam como **Not configured**.
+4. Em **Configuration settings**, abra **Computer Configuration** > **WinAutoRepair**. As dez configurações começam como **Not configured**.
 
-   ![As oito configurações da categoria WinAutoRepair](images/intune/03-settings-list.png)
+   ![As configurações da categoria WinAutoRepair, com os modelos da versão 1.1](images/intune/03-settings-list.png)
 
 5. Abra cada configuração de que você precisa, selecione **Enabled**, defina as opções e selecione **OK**. As páginas de política explicam cada opção:
 
@@ -110,12 +112,14 @@ O modelo é independente e não precisa de nenhum outro arquivo ADMX. Só um ADM
    | Maintenance schedule | Enabled, com um horário adequado aos dispositivos | [Maintenance schedule](pt-BR-Politica-Agendamento) |
    | Run maintenance now (on demand) | Not configured; habilite só durante um incidente | [Run maintenance now](pt-BR-Politica-Executar-Agora) |
    | Power and network conditions | Not configured, a menos que os padrões não sirvam | [Power and network conditions](pt-BR-Politica-Energia-e-Rede) |
+   | Wait until nobody is using the device | Enabled nos dispositivos que as pessoas usam no horário agendado | [Wait until nobody is using the device](pt-BR-Politica-Esperar-o-Usuario) |
    | System repair (DISM and SFC) | Enabled somente com uma origem de reparo local | [System repair](pt-BR-Politica-Reparo-do-Sistema) |
-   | Disk cleanup | Not configured, a menos que você mude um grupo | [Disk cleanup](pt-BR-Politica-Limpeza-de-Disco) |
+   | Disk cleanup | Not configured, a menos que você mude um grupo ou exclua uma pasta | [Disk cleanup](pt-BR-Politica-Limpeza-de-Disco) |
+   | Clean up when disk space is low | Enabled, de 10 a 20 GB | [Clean up when disk space is low](pt-BR-Politica-Pouco-Espaco-em-Disco) |
    | Agent self-update | Enabled, ou Not configured se o Intune implanta cada build nova | [Agent self-update](pt-BR-Politica-Autoatualizacao) |
    | Uninstall protection | Enabled com um valor `sha256:` | [Uninstall protection](pt-BR-Politica-Protecao-de-Desinstalacao) |
 
-   ![As oito configurações definidas como Enabled](images/intune/15-settings-enabled.png)
+   ![As configurações da versão 1.1 definidas como Enabled](images/intune/15-settings-enabled.png)
 
 6. Selecione **Next**. Ignore **Scope tags**, a menos que você as use.
 7. Em **Assignments**, selecione **Add groups** em **Included groups** e adicione `WinAutoRepair - Pilot`. Adicione `WinAutoRepair - Exclusions` em **Excluded groups**, se você criou esse grupo.
@@ -162,9 +166,9 @@ O par de scripts de Remediations reporta a integridade do agente no Intune e rei
 O script de detecção grava uma linha que o Intune mostra na coluna **Pre-remediation detection output**:
 
 ```text
-OK | v1.1.0 | Service=Running | Policy=On | State=Idle | Last=2026-12-16 02:19 Success | Disk cleanup (all profiles)=Success (1.42 GB) | ...
-LAST RUN FAILED | v1.1.0 | Service=Running | Policy=On | State=Idle | Last=2026-12-16 02:19 Failed | ...
-NO SUCCESS IN 35 DAYS | v1.1.0 | Service=Running | Policy=On | State=Idle | Last=- NeverRun | 
+OK | v1.2.0 | Service=Running | Policy=On | State=Idle | Last=2026-12-16 02:19 Success | Disk cleanup (all profiles)=Success (1.42 GB) | ...
+LAST RUN FAILED | v1.2.0 | Service=Running | Policy=On | State=Idle | Last=2026-12-16 02:19 Failed | ...
+NO SUCCESS IN 35 DAYS | v1.2.0 | Service=Running | Policy=On | State=Idle | Last=- NeverRun | 
 ```
 
 Os outros prefixos são `SERVICE STOPPED` (ou outro estado do serviço), `LAST RUN INTERRUPTED`, `NOT INSTALLED` e `ERROR`.
@@ -189,9 +193,33 @@ Um dispositivo não conforme mostra no Company Portal o texto de remediação em
 Se você não usa a autoatualização, ou quer que o Intune defina a build mínima de um anel:
 
 1. Abra o aplicativo, acesse **Properties** > **App information** > **Edit**, selecione o novo `WinAutoRepair.intunewin` e salve.
-2. Edite **Detection rules** e envie o `Detect-WinAutoRepair.ps1` com o `$RequiredVersion` definido para a nova versão, por exemplo `[version]'1.1.1.0'`.
+2. Edite **Detection rules** e envie o `Detect-WinAutoRepair.ps1` com o `$RequiredVersion` definido para a nova versão, por exemplo `[version]'1.2.1.0'`. O script de cada versão publicada já vem com o número dela.
 
 Os dispositivos abaixo dessa versão executam o novo MSI, que atualiza o agente no lugar e preserva o estado dele. Os dispositivos que já estão em uma versão mais nova permanecem como estão. Você pode combinar isso com a autoatualização: o Intune garante o piso e a autoatualização leva os dispositivos acima dele.
+
+## Atualizar os modelos
+
+O agente e os modelos não precisam mudar ao mesmo tempo. O agente 1.2 funciona com um perfil feito com os modelos da versão 1.1 e usa os padrões para as configurações que esse perfil não tem. Você só precisa dos modelos novos para mudar uma das configurações novas:
+
+| Novidade da versão 1.2 | Padrão sem os modelos novos |
+|---|---|
+| [Wait until nobody is using the device](pt-BR-Politica-Esperar-o-Usuario) | Desligada |
+| [Clean up when disk space is low](pt-BR-Politica-Pouco-Espaco-em-Disco) | Desligada |
+| **Keep the device awake during maintenance (on AC power)** em [Power and network conditions](pt-BR-Politica-Energia-e-Rede) | Ligada |
+| **Check the file system first** em [System repair](pt-BR-Politica-Reparo-do-Sistema) | Desligada |
+| **Never clean these folders or files** em [Disk cleanup](pt-BR-Politica-Limpeza-de-Disco) | Vazia |
+
+O Intune não substitui um ADMX importado. Ele recusa um arquivo alterado com o mesmo namespace; por isso, é preciso excluir antes o modelo antigo e, antes dele, os perfis que o usam. A documentação da Microsoft descreve isso em [Import custom ADMX and ADML administrative templates](https://learn.microsoft.com/intune/device-configuration/settings-catalog/import-custom-admx-templates). Por isso, a atualização é uma sequência curta:
+
+1. Anote os valores e as atribuições dos seus perfis do WinAutoRepair. `WinAutoRepair.exe policy --json` em um dispositivo de cada anel imprime todos os valores, menos a senha de desinstalação.
+2. Exclua os perfis que usam o modelo.
+3. Acesse **Devices** > **Configuration** > **Import ADMX** e exclua o `WinAutoRepair.admx`. Selecione **Refresh** até ele sair da lista.
+4. Importe o `WinAutoRepair.admx` e o `en-US\WinAutoRepair.adml` da versão nova, como em [Importar o modelo ADMX](#importar-o-modelo-admx).
+5. Crie os perfis de novo com os mesmos valores e atribuições e defina as opções novas.
+
+Um dispositivo que sincroniza entre as etapas 2 e 5 fica sem os valores das políticas por um tempo. Ele espera em standby: sem execução agendada, sem autoatualização e sem proteção de desinstalação. Quando o perfil novo chega, o agendamento continua na próxima ocorrência. Nenhuma execução perdida começa, e um token que o dispositivo já processou não roda de novo.
+
+Com a Política de Grupo não existe essa sequência: copie os arquivos novos por cima dos antigos. Veja [Implantar com Política de Grupo (GPO)](pt-BR-Implantar-com-GPO#adicionar-os-modelos-ao-repositório-central).
 
 ## Remover o agente
 

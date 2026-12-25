@@ -8,7 +8,7 @@ Esta política inicia uma execução de manutenção nos dispositivos de destino
 
 - Um **run token** (token de execução): cada valor novo inicia exatamente uma execução em cada dispositivo que o recebe.
 - O **scope** (escopo) dessa execução, com os mesmos quatro modos do operation mode.
-- Se a execução ignora as condições de energia e de rede.
+- Se a execução ignora as condições: energia, rede e [alguém usando o dispositivo](pt-BR-Politica-Esperar-o-Usuario).
 
 A política funciona mesmo quando [Enable automatic maintenance](pt-BR-Politica-Manutencao-Automatica) não está habilitada. A execução usa as configurações atuais de [Disk cleanup](pt-BR-Politica-Limpeza-de-Disco) e de [System repair](pt-BR-Politica-Reparo-do-Sistema).
 
@@ -26,20 +26,23 @@ Chave do Registro: `HKLM\SOFTWARE\Policies\WinAutoRepair\OnDemand`
 | Configuração | Valores permitidos | Padrão | Valor do Registro |
 |---|---|---|---|
 | Policy state | **Enabled**, **Disabled**, **Not configured** | Not configured | `Enabled` (REG_DWORD): `1` Enabled, `0` Disabled |
-| Run token (change it to run again): | Texto, até 128 caracteres | vazio | `RunToken` (REG_SZ) |
+| Run token (change it to run again): | Texto, até 128 caracteres. Obrigatório. | vazio | `RunToken` (REG_SZ) |
 | Scope: | **Full: disk cleanup, then repair (DISM + SFC)** (`1`)<br>**Repair only (DISM + SFC)** (`2`)<br>**Disk cleanup only** (`3`)<br>**Audit only (report, change nothing)** (`4`) | Full (`1`) | `Scope` (REG_DWORD) |
-| Ignore power and network conditions for this run | marcada (`1`), desmarcada (`0`) | desmarcada | `BypassSafeguards` (REG_DWORD) |
+| Ignore the conditions for this run (power, network, device in use) | marcada (`1`), desmarcada (`0`) | desmarcada | `BypassSafeguards` (REG_DWORD) |
+
+Os modelos da versão 1.1 chamam a última opção de **Ignore power and network conditions for this run**. O valor é o mesmo.
 
 ## Enabled, Disabled e Not configured
 
-**Enabled**: quando o token da política é diferente do último token que o dispositivo executou, o serviço inicia uma execução com o escopo selecionado. O dispositivo grava o token em `HKLM\SOFTWARE\WinAutoRepair\LastProcessedToken` quando a execução começa, então o mesmo token não executa de novo nesse dispositivo, nem depois de uma reinicialização ou de a política ser removida e atribuída outra vez. Um token vazio não inicia nada.
+**Enabled**: quando o token da política é diferente do último token que o dispositivo executou, o serviço inicia uma execução com o escopo selecionado. O dispositivo grava o token em `HKLM\SOFTWARE\WinAutoRepair\LastProcessedToken` quando a execução começa, então o mesmo token não executa de novo nesse dispositivo, nem depois de uma reinicialização ou de a política ser removida e atribuída outra vez. Um token vazio não inicia nada, e o `WinAutoRepair.exe policy` avisa sobre isso.
 
 **Disabled** e **Not configured**: sem execuções sob demanda.
 
-Com **Ignore power and network conditions for this run** marcada, a execução começa e continua mesmo:
+Com **Ignore the conditions for this run** marcada, a execução começa e continua mesmo:
 
 - na bateria, abaixo da carga mínima, com **Require AC power** definida ou com a Economia de bateria (Battery Saver) ativada;
 - em uma rede limitada, onde o DISM normalmente só faria a verificação;
+- enquanto alguém está usando o dispositivo, com [Wait until nobody is using the device](pt-BR-Politica-Esperar-o-Usuario) habilitada;
 - com uma reinicialização pendente, quando o reparo normalmente esperaria a próxima inicialização;
 - com menos de 1 GB (1024 MB) livre na unidade do sistema, quando o reparo normalmente falharia na verificação de espaço livre.
 
@@ -52,7 +55,7 @@ Se uma execução assim for interrompida por um desligamento ou pela parada do s
 3. Selecione **Enabled**.
 4. Em **Run token (change it to run again):**, informe um valor que você ainda não usou, como o número do incidente.
 5. Selecione o **Scope**.
-6. Marque **Ignore power and network conditions for this run** somente se a execução não puder esperar (veja os cenários comuns).
+6. Marque **Ignore the conditions for this run (power, network, device in use)** somente se a execução não puder esperar (veja os cenários comuns).
 7. Selecione **OK**, salve o perfil e, para acelerar, sincronize os dispositivos.
 
 ![Run maintenance now com um run token e escopo Full](images/intune/11-on-demand.png)
@@ -70,7 +73,7 @@ Usuários de um aplicativo de linha de negócio relatam erros `0x800F081F` depoi
 | Group | `INC-4711 affected devices` |
 | Run token | `INC-4711` |
 | Scope | Repair only (DISM + SFC) |
-| Ignore power and network conditions | desmarcada |
+| Ignore the conditions for this run | desmarcada |
 
 Os dispositivos que estão ligados executam em até um minuto depois da sincronização da política; os demais executam quando voltarem. Um dispositivo adicionado ao grupo depois executa o token uma vez, quando recebe a política. Confira o resultado na saída das Remediations ou no `WinAutoRepair-Summary.json`.
 
@@ -84,14 +87,14 @@ Um token executa uma vez. Para executar de novo no mesmo grupo, mude o token, po
 
 ### Reparar agora, quaisquer que sejam as condições
 
-Em um incidente de segurança em que o reparo não pode esperar por um carregador, por uma rede sem limite ou por uma reinicialização, marque **Ignore power and network conditions for this run**. Saiba o que você está aceitando: o reparo roda na bateria, o DISM baixa conteúdo de reparo em uma conexão limitada, e um reparo com reinicialização pendente pode falhar (por exemplo, com o erro `0x800F082F` do DISM) ou ficar incompleto até o dispositivo reiniciar.
+Em um incidente de segurança em que o reparo não pode esperar por um carregador, por uma rede sem limite ou por uma reinicialização, marque **Ignore the conditions for this run**. Saiba o que você está aceitando: o reparo roda enquanto as pessoas trabalham e na bateria, o DISM baixa conteúdo de reparo em uma conexão limitada, e um reparo com reinicialização pendente pode falhar (por exemplo, com o erro `0x800F082F` do DISM) ou ficar incompleto até o dispositivo reiniciar.
 
 ## O que aparece no dispositivo
 
 A execução começa com o motivo `OnDemand` e o escopo como modo:
 
 ```text
-==== WinAutoRepair 1.1.0 maintenance started | reason: OnDemand | mode: RepairOnly ====
+==== WinAutoRepair 1.2.0 maintenance started | reason: OnDemand | mode: RepairOnly ====
 ```
 
 O evento 1010 traz o mesmo motivo e o mesmo modo, e o fim da execução gera o evento 1000, 1001 ou 1002. Depois da execução, `status` mostra `Last reason : OnDemand`, e o `WinAutoRepair-Summary.json` tem `"reason": "OnDemand"` em `lastRun`. O último token que o dispositivo processou fica no Registro:
@@ -116,5 +119,6 @@ Quando as condições adiam a execução, o log mostra `Maintenance deferred: ..
 
 - [Enable automatic maintenance](pt-BR-Politica-Manutencao-Automatica)
 - [Power and network conditions](pt-BR-Politica-Energia-e-Rede)
+- [Wait until nobody is using the device](pt-BR-Politica-Esperar-o-Usuario)
 - [Logs, eventos e monitoramento](pt-BR-Logs-Eventos-e-Monitoramento)
 - [Solução de problemas](pt-BR-Solucao-de-Problemas)

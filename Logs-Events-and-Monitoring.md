@@ -2,7 +2,7 @@
 
 # Logs, events and monitoring
 
-The agent reports in four places: a CMTrace log next to the Intune Management Extension logs, the Windows Application event log, a JSON summary of the last run, and a few values in the registry. Intune Remediations and custom compliance read the registry, so you can watch the fleet without collecting files.
+The agent reports in four places: a CMTrace log next to the Intune Management Extension logs, the Windows Application event log, a JSON summary of the last runs, and a few values in the registry. Intune Remediations and custom compliance read the registry, so you can watch the fleet without collecting files.
 
 ## Log files
 
@@ -14,7 +14,7 @@ All files are in `C:\ProgramData\Microsoft\IntuneManagementExtension\Logs`. That
 | `WinAutoRepair-YYYYMMDD-HHMMSS.log` | Archives of the main log. The log rotates at 5 MB and the four most recent archives are kept. |
 | `WinAutoRepair-DISM.log` | DISM's own log for the last runs (`/LogLevel:3`). Rotated to `WinAutoRepair-DISM.lo_` at 10 MB. |
 | `WinAutoRepair-SFC.log` | The `[SR]` lines SFC wrote to `CBS.log` during the last run. Rotated to `WinAutoRepair-SFC.lo_` at 10 MB. |
-| `WinAutoRepair-Summary.json` | The result of the last completed run. See [Summary JSON](#summary-json). |
+| `WinAutoRepair-Summary.json` | The result of the last completed run, and the last 10 runs. See [Summary JSON](#summary-json). |
 | `WinAutoRepair-SelfUpdate-msiexec.log` | The verbose Windows Installer log of the last self-update. |
 
 The logs stay on the device when the agent is uninstalled.
@@ -26,20 +26,20 @@ Open `WinAutoRepair.log` with CMTrace (`CMTrace.exe` from the Configuration Mana
 | Component | Lines about |
 |---|---|
 | `Service` | Service start and stop, power events, wake-ups. |
-| `Policy` | Policy changes the service picked up. |
+| `Policy` | Policy changes the service picked up, and warnings about settings that have no effect. |
 | `Engine` | Start and end of each cycle, the step summary, the plan. |
-| `Schedule` | Missed occurrences, catch-up and its waiting time. |
+| `Schedule` | Missed occurrences, catch-up and its waiting time, a device clock that was wrong. |
 | `Resilience`, `Checkpoint` | Interrupted cycles, resume, checkpoints. |
-| `Safeguards` | Deferrals for power conditions. |
+| `Safeguards` | Deferrals for power conditions and for the user of the device. |
 | `Cleanup`, `Cleanmgr` | The native cleaner and the Disk Cleanup handlers. |
-| `DISM`, `SFC` | The repair tools: command line, result, duration. |
+| `ChkDsk`, `DISM`, `SFC` | The repair tools: command line, result, duration. |
 | `SelfUpdate` | Update checks, downloads, verification and installation. |
 | `Uninstall` | Uninstall protection checks and key hardening. |
 
 A complete cycle looks like this (one line per entry, CMTrace columns removed):
 
 ```text
-==== WinAutoRepair 1.1.0 maintenance started | reason: Scheduled | mode: Full ====
+==== WinAutoRepair 1.2.0 maintenance started | reason: Scheduled | mode: Full ====
 Scheduled occurrence: 2026-12-09 02:00
 Disk cleanup (all profiles): Freed 1.42 GB in 9184 files across 3 profile(s) (TempFiles 611.7 MB; BrowserCaches 488.3 MB; ErrorReportsAndLogs 196.4 MB; SystemCaches 84.6 MB; RecycleBin 71.4 MB); 41 in use/skipped. (52s)
 Windows Disk Cleanup handlers: Success - Freed 87.9 MB (14 handlers). (1m48s)
@@ -60,21 +60,22 @@ The agent writes to the **Application** log with the source **WinAutoRepair**.
 
 | ID | Level | When | Message starts with |
 |---|---|---|---|
-| 1000 | Information | A cycle finished with `Success`. | `WinAutoRepair 1.1.0: maintenance finished - Success (reason: ...` followed by one line per step, the space freed and the log path. |
-| 1001 | Warning | A cycle finished with `Warning`. | `... maintenance finished - Warning ...` |
+| 1000 | Information | A cycle finished with `Success`. | `WinAutoRepair 1.2.0: maintenance finished - Success (reason: ...` followed by one line per step, the space freed and the log path. |
+| 1001 | Warning | A cycle finished with `Warning`, for example a cleanup after which the [disk space is still low](Policy-Low-Disk-Space). | `... maintenance finished - Warning ...` |
 | 1002 | Error | A cycle finished with `Failed`, or a previous cycle could not complete and was marked as failed. | `... maintenance finished - Failed ...` or `WinAutoRepair: the previous maintenance cycle was interrupted by restarts 3 times.` / `ended unexpectedly without a system restart.` |
-| 1003 | Warning | A cycle waits for power conditions. Raised once per new reason. | `WinAutoRepair: maintenance deferred - <reason>.` |
+| 1003 | Warning | A cycle waits for power conditions or [for the user](Policy-Wait-for-the-User). Raised once per new reason. | `WinAutoRepair: maintenance deferred - <reason>.` |
 | 1004 | Warning | A cycle left a restart pending. | `WinAutoRepair: a restart is required to finish the repair. The agent never restarts the device; use your Intune restart policy or ask the user.` |
-| 1010 | Information | A cycle started. | `WinAutoRepair 1.1.0: maintenance started (reason: Scheduled, mode: Full).` |
+| 1010 | Information | A cycle started. | `WinAutoRepair 1.2.0: maintenance started (reason: Scheduled, mode: Full).` |
 | 1011 | Warning | A shutdown or service stop interrupted a cycle. | `WinAutoRepair: Shutdown or restart during '<step>'. Checkpoint saved (N step(s) done); the cycle resumes after the next boot.` |
-| 1020 | Information | The service started. | `WinAutoRepair 1.1.0 service started (SYSTEM).` |
-| 1021 | Information | The agent was uninstalled. | `WinAutoRepair 1.1.0 uninstalled (MSI).` |
+| 1020 | Information | The service started. | `WinAutoRepair 1.2.0 service started (SYSTEM).` |
+| 1021 | Information | The agent was uninstalled. | `WinAutoRepair 1.2.0 uninstalled (MSI).` |
 | 1022 | Warning | Uninstall protection blocked a removal. | `WinAutoRepair: uninstall blocked by the 'Uninstall protection' policy (<why>).` |
 | 1023 | Information | A removal was authorized with the password. | `WinAutoRepair: uninstall authorized with the policy password.` |
-| 1030 | Information | `update --check` found a newer version. | `WinAutoRepair: Update available: 1.1.0 -> <version> (...).` |
-| 1031 | Information | A self-update completed. | `WinAutoRepair: Self-update completed: 1.1.0 -> <version>.` |
+| 1024 | Error | An unexpected error ended the service. Windows starts it again after 60 seconds. | `WinAutoRepair 1.2.0: the service ended because of an unexpected error.` followed by the error and the place in the code. |
+| 1030 | Information | `update --check` found a newer version. | `WinAutoRepair: Update available: 1.2.0 -> <version> (...).` |
+| 1031 | Information | A self-update completed. | `WinAutoRepair: Self-update completed: 1.2.0 -> <version>.` |
 | 1032 | Information | A self-update installation started. | `WinAutoRepair: Installing <version> (...; SHA-256 verified). The service will be restarted by Windows Installer.` |
-| 1033 | Warning or Error | An update check or download failed after its retries (Warning), or the installation failed (Error). | `WinAutoRepair: Failed to check/download the update: ...` or `WinAutoRepair: Self-update to <version> failed (...)` |
+| 1033 | Warning or Error | An update check or download failed after its retries (Warning), also because the source in the policy is not valid; or the installation failed (Error). | `WinAutoRepair: Failed to check/download the update: ...` or `WinAutoRepair: Self-update to <version> failed (...)` |
 | 1034 | Error | A package was rejected by a trust check. | `WinAutoRepair: Update package REJECTED: ...` |
 
 Filter them in PowerShell:
@@ -90,11 +91,11 @@ Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'WinAut
 
 ```json
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "1.1",
   "generatedUtc": "2026-12-09T05:32:44.5173291Z",
   "computerName": "PC-0142",
   "osVersion": "10.0.26100.2894",
-  "agentVersion": "1.1.0",
+  "agentVersion": "1.2.0",
   "lastRun": {
     "startedUtc": "2026-12-09T05:11:37.0412688Z",
     "endedUtc": "2026-12-09T05:32:44.5173291Z",
@@ -122,6 +123,7 @@ Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'WinAut
       }
     ]
   },
+  "history": [ { "...": "the last 10 runs, newest first, with the same fields as history --json" } ],
   "status": { "...": "the same fields as status --json" }
 }
 ```
@@ -131,13 +133,14 @@ Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'WinAut
 | `lastRun.reason` | `Scheduled`, `CatchUp`, `OnDemand`, `ServiceTrigger`, `Manual`, `Resume`, `DeferredReboot` |
 | `lastRun.operationMode` | `Full`, `RepairOnly`, `CleanupOnly`, `AuditOnly` |
 | `lastRun.result` | `Success`, `Warning`, `Failed` |
-| `steps[].stepId` | `FileCleanup`, `FileCleanup_Estimate`, `Cleanmgr`, `DISM_RestoreHealth`, `DISM_ScanHealth`, `SFC_Pass1`, `SFC_Pass2`, `SFC_VerifyOnly`, `ComponentCleanup`, `RepairDeferred`, `DiskSpaceCheck`, `CycleTimeout` |
+| `steps[].stepId` | `FileCleanup`, `FileCleanup_Estimate`, `Cleanmgr`, `DISM_RestoreHealth`, `DISM_ScanHealth`, `SFC_Pass1`, `SFC_Pass2`, `SFC_VerifyOnly`, `CheckDisk`, `ComponentCleanup`, `RepairDeferred`, `DiskSpaceCheck`, `CycleTimeout` |
 | `steps[].status` | `Success`, `Warning`, `Failed`, `Deferred`, `Skipped`, `Interrupted` |
-| `steps[].healthCode` | DISM: `Healthy`, `Repaired`, `Unrepaired`, `Completed`, `Repairable`, `NonRepairable`. SFC: `NoViolations`, `Repaired`, `Unrepaired`, `CorruptionFound`, `PendingReboot`, `Failed`, `Unknown`. Empty for other steps. |
+| `steps[].healthCode` | DISM: `Healthy`, `Repaired`, `Unrepaired`, `Completed`, `Repairable`, `NonRepairable`. SFC: `NoViolations`, `Repaired`, `Unrepaired`, `CorruptionFound`, `StoreCorrupt`, `Busy`, `PendingReboot`, `Failed`, `Unknown`. chkdsk: `Healthy`, `Repaired`, `NeedsAttention`. Empty for other steps. |
+| `history[]` | `startedUtc`, `endedUtc`, `reason`, `mode`, `result`, `freedBytes`, `restartRequired`, `summary`. Here `reason` can also be `LowDiskSpace`, and `result` can be `Interrupted` or `Cancelled`. |
 
 Times ending in `Z` are UTC. `osVersion` is the Windows version with the update build revision (major.minor.build.UBR), read from `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`. The `status` block holds the same fields as `WinAutoRepair.exe status`, including the self-update state at the time the file was written.
 
-A cycle that is cancelled, interrupted or waiting for power conditions does not rewrite the file. The registry has the latest state in every case.
+A cycle that is cancelled, interrupted or waiting does not rewrite the file, and neither does a cleanup for [low disk space](Policy-Low-Disk-Space): `lastRun` is always the last maintenance. The registry has the latest state in every case.
 
 ## Registry state
 
@@ -153,6 +156,8 @@ The agent keeps its state under `HKLM\SOFTWARE\WinAutoRepair`. These values are 
 | `LastRunRebootRequired` | `1` when the last run left a restart pending. |
 | `FirstStartUtc` | When the service first started on this device. |
 | `LastProcessedToken` | The last [on-demand token](Policy-Run-Maintenance-Now) this device ran. |
+| `LastCleanupUtc` | The last disk cleanup of any kind, in UTC. |
+| `RunHistory` | The last 10 runs as JSON, the same data as `history --json`. |
 
 Treat the rest of the key as internal. Do not write to it.
 
@@ -163,7 +168,7 @@ The release ships a detection and a remediation script in `WinAutoRepair-IntuneS
 `Detect-WinAutoRepairHealth.ps1` writes one line that you see in the **Pre-remediation detection output** column of the device status report:
 
 ```text
-OK | v1.1.0 | Service=Running | Policy=On | State=Idle | Last=2026-12-09 02:11 Success | Disk cleanup (all profiles)=Success (1.42 GB) | ...
+OK | v1.2.0 | Service=Running | Policy=On | State=Idle | Last=2026-12-09 02:11 Success | Disk cleanup (all profiles)=Success (1.42 GB) | ...
 ```
 
 The device is reported as **With issues** (exit code 1) when the line starts with:

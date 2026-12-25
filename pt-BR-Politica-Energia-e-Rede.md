@@ -2,7 +2,7 @@
 
 # Condições de energia e rede
 
-Esta política define as condições que um notebook ou tablet precisa cumprir antes de a manutenção ou uma autoatualização agendada começar: alimentação pela tomada, carga mínima da bateria, Economia de bateria (Battery Saver) e o que o reparo pode baixar em uma rede limitada. Dispositivos sem bateria sempre executam.
+Esta política define as condições que um notebook ou tablet precisa cumprir antes de a manutenção ou uma autoatualização agendada começar: alimentação pela tomada, carga mínima da bateria, Economia de bateria (Battery Saver) e o que o reparo pode baixar em uma rede limitada. Ela também mantém o dispositivo acordado enquanto a manutenção roda na tomada. Dispositivos sem bateria sempre cumprem as condições de energia.
 
 ## O que a política controla
 
@@ -10,8 +10,9 @@ Esta política define as condições que um notebook ou tablet precisa cumprir a
 - A carga mínima da bateria para uma execução na bateria.
 - Se uma execução espera enquanto a Economia de bateria está ativada.
 - Se o DISM pode baixar conteúdo de reparo em uma conexão limitada.
+- Se o Windows pode entrar em suspensão sozinho enquanto a manutenção roda na tomada.
 
-As verificações valem para toda execução de manutenção que não as ignora: execuções agendadas, execuções de recuperação (catch-up), tokens de [Run maintenance now](pt-BR-Politica-Executar-Agora), `WinAutoRepair.exe trigger`, um ciclo retomado e um reparo que esperou uma reinicialização. Só um token com **Ignore power and network conditions for this run** e o `WinAutoRepair.exe run --force` pulam essas verificações.
+As verificações valem para toda execução de manutenção que não as ignora: execuções agendadas, execuções de recuperação (catch-up), tokens de [Run maintenance now](pt-BR-Politica-Executar-Agora), `WinAutoRepair.exe trigger`, um ciclo retomado e um reparo que esperou uma reinicialização. Só um token com **Ignore the conditions for this run** e o `WinAutoRepair.exe run --force` pulam essas verificações. Para segurar uma execução enquanto as pessoas trabalham, veja [Wait until nobody is using the device](pt-BR-Politica-Esperar-o-Usuario).
 
 ## Onde encontrar
 
@@ -31,12 +32,15 @@ Chave do Registro: `HKLM\SOFTWARE\Policies\WinAutoRepair\Safeguards`
 | Minimum battery charge on battery, % (0-100, 0 = no minimum): | 0 a 100 | `20` | `MinBatteryPercent` (REG_DWORD) |
 | Pause while Battery Saver is on | marcada (`1`), desmarcada (`0`) | desmarcada | `PauseOnBatterySaver` (REG_DWORD) |
 | Do not download repair files on metered networks | marcada (`1`), desmarcada (`0`) | marcada | `SkipDismOnMeteredNetwork` (REG_DWORD) |
+| Keep the device awake during maintenance (on AC power) | marcada (`1`), desmarcada (`0`) | marcada | `KeepAwake` (REG_DWORD) |
+
+**Keep the device awake during maintenance (on AC power)** precisa da versão 1.2 ou posterior do agente e dos modelos.
 
 ## Enabled, Disabled e Not configured
 
 **Enabled**: o agente usa os valores acima.
 
-**Disabled** e **Not configured**: valem os padrões. Um dispositivo na bateria executa quando a carga é de pelo menos 20%, não espera pela Economia de bateria e, em uma rede limitada, o DISM só faz a verificação.
+**Disabled** e **Not configured**: valem os padrões. Um dispositivo na bateria executa quando a carga é de pelo menos 20%, não espera pela Economia de bateria e, em uma rede limitada, o DISM só faz a verificação. Enquanto a manutenção roda na tomada, o dispositivo fica acordado.
 
 ### Como funcionam as verificações de energia
 
@@ -58,6 +62,15 @@ O Windows decide se uma conexão é limitada: conexões de celular e redes Wi-Fi
 - A limpeza de disco e o SFC continuam rodando. O SFC repara a partir do repositório de componentes local.
 - Uma origem de reparo definida em [System repair](pt-BR-Politica-Reparo-do-Sistema) cancela a regra: o DISM executa `/RestoreHealth` com essa origem.
 
+### Como o dispositivo fica acordado
+
+Um notebook que entra em suspensão depois de 15 minutos sem uso cortaria a maioria das execuções noturnas no meio do DISM. Com **Keep the device awake during maintenance (on AC power)** marcada, o agente pede ao Windows que não entre em suspensão sozinho enquanto uma execução está em andamento. O `powercfg /requests` mostra o pedido com o texto *WinAutoRepair maintenance is running*.
+
+- O pedido termina junto com a execução e também até um minuto depois que o carregador é desconectado. Na bateria, o dispositivo entra em suspensão normalmente.
+- Fechar a tampa, o botão de energia e **Suspender** no menu Iniciar sempre funcionam.
+- A tela continua se apagando.
+- Uma execução interrompida pela suspensão continua quando o dispositivo acorda. Os limites de tempo do DISM e do SFC não contam o tempo em suspensão.
+
 ### Autoatualização
 
 Uma verificação agendada de [Agent self-update](pt-BR-Politica-Autoatualizacao) segue as mesmas verificações de energia, com os valores desta política, e nunca baixa em uma rede limitada, seja qual for o estado da caixa de seleção de rede limitada. Os comandos de administrador `WinAutoRepair.exe update --now` e `update --check` ignoram as duas.
@@ -68,9 +81,14 @@ Uma verificação agendada de [Agent self-update](pt-BR-Politica-Autoatualizacao
 2. Selecione **Enabled**.
 3. Defina **Require AC power**, **Minimum battery charge on battery, % (0-100, 0 = no minimum):** e **Pause while Battery Saver is on**.
 4. Mantenha **Do not download repair files on metered networks** marcada, a menos que seus dispositivos tenham planos de dados ilimitados.
-5. Selecione **OK** e salve o perfil.
+5. Mantenha **Keep the device awake during maintenance (on AC power)** marcada.
+6. Selecione **OK** e salve o perfil.
 
-![Power and network conditions com os valores padrão](images/intune/08-safeguards.png)
+![Power and network conditions com os valores padrão, com os modelos da versão 1.1](images/intune/08-safeguards.png)
+
+O mesmo formulário no editor de Política de Grupo, com a opção que a versão 1.2 acrescenta:
+
+![Power and network conditions no editor de Política de Grupo](images/screens/gpedit-safeguards.png)
 
 ## Cenários comuns
 
@@ -96,7 +114,7 @@ Quiosques e sinalização digital que só têm conexão celular ficam em rede li
 | Do not download repair files on metered networks | marcada |
 | Demais configurações | padrões |
 
-A limpeza e o SFC rodam normalmente, e o DISM só faz a verificação. Como uma autoatualização agendada nunca baixa em uma rede limitada, defina [Agent self-update](pt-BR-Politica-Autoatualizacao) como **Not configured** para esses dispositivos e implante as versões mais novas pelo aplicativo Win32 do Intune. Quando um quiosque precisar mesmo de um reparo completo com o DISM, envie um token de [Run maintenance now](pt-BR-Politica-Executar-Agora) com **Ignore power and network conditions for this run** e aceite o consumo de dados.
+A limpeza e o SFC rodam normalmente, e o DISM só faz a verificação. Como uma autoatualização agendada nunca baixa em uma rede limitada, defina [Agent self-update](pt-BR-Politica-Autoatualizacao) como **Not configured** para esses dispositivos e implante as versões mais novas pelo aplicativo Win32 do Intune. Quando um quiosque precisar mesmo de um reparo completo com o DISM, envie um token de [Run maintenance now](pt-BR-Politica-Executar-Agora) com **Ignore the conditions for this run** e aceite o consumo de dados.
 
 ### Notebooks de campo que raramente veem um carregador
 
@@ -117,6 +135,8 @@ Maintenance deferred: battery below the 50% minimum (battery at 38%). It starts 
 Maintenance deferred: waiting for AC power (Require AC power is enabled) (battery at 71%). It starts automatically when the condition clears.
 Maintenance deferred: Battery Saver is on (battery at 18%). It starts automatically when the condition clears.
 ```
+
+Com o catch-up desligado, a última frase de uma execução agendada é `It starts if the condition clears within 20 minutes of the start time (catch-up is off).`
 
 | ID do evento | Nível | Mensagem |
 |---|---|---|
@@ -150,6 +170,7 @@ Uma autoatualização agendada que fica esperando registra `Self-update deferred
 ## Páginas relacionadas
 
 - [Maintenance schedule](pt-BR-Politica-Agendamento)
+- [Wait until nobody is using the device](pt-BR-Politica-Esperar-o-Usuario)
 - [System repair (DISM and SFC)](pt-BR-Politica-Reparo-do-Sistema)
 - [Run maintenance now](pt-BR-Politica-Executar-Agora)
 - [Agent self-update](pt-BR-Politica-Autoatualizacao)

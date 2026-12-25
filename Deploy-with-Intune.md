@@ -7,11 +7,13 @@ This page covers a production deployment with Microsoft Intune: the Win32 app th
 | Building block | What it does | Where in Intune |
 |---|---|---|
 | Win32 app | Installs `WinAutoRepair.msi` | **Apps** > **Windows** |
-| Imported ADMX | Adds the eight WinAutoRepair policies to Intune | **Devices** > **Configuration** > **Import ADMX** |
+| Imported ADMX | Adds the ten WinAutoRepair policies to Intune | **Devices** > **Configuration** > **Import ADMX** |
 | Configuration profile | Delivers your policy values to `HKLM\SOFTWARE\Policies\WinAutoRepair` | **Devices** > **Configuration** |
 | Remediations and custom compliance (optional) | Report agent health and restart the service when needed | **Devices** > **Scripts and remediations**, **Devices** > **Compliance** |
 
-The agent is installed in standby. It does nothing on a schedule until the profile turns on [Enable automatic maintenance](Policy-Enable-Automatic-Maintenance), so the order in which the app and the profile reach a device does not matter. Assign both to the same device groups: all eight policies are computer policies.
+The agent is installed in standby. It does nothing on a schedule until the profile turns on [Enable automatic maintenance](Policy-Enable-Automatic-Maintenance), so the order in which the app and the profile reach a device does not matter. Assign both to the same device groups: all ten policies are computer policies.
+
+The pictures of the Intune admin center in this wiki were taken with the templates of version 1.1, so they show eight policies. Version 1.2 adds **Wait until nobody is using the device** and **Clean up when disk space is low** to the list, and one new option to three of the other policies. The steps are the same.
 
 ## Before you start
 
@@ -74,10 +76,10 @@ Add `-LogDirectory C:\Windows\Temp\WinAutoRepair` to keep a verbose `msiexec` lo
 
 An MSI product code rule detects one exact build. After the agent updates itself, that product code is gone: Intune would report the app as missing and try to install the older package, which the MSI refuses as a downgrade. `Detect-WinAutoRepair.ps1` reports the app as installed when both of these are true:
 
-- `C:\Program Files\WinAutoRepair\WinAutoRepair.exe` exists and its file version is `1.1.0.0` or later (`$RequiredVersion` at the top of the script).
+- `C:\Program Files\WinAutoRepair\WinAutoRepair.exe` exists and its file version is `1.2.0.0` or later (`$RequiredVersion` at the top of the script).
 - The `WinAutoRepair` service is registered.
 
-It then writes one line such as `WinAutoRepair 1.1.0.0 installed (Service: Running)` and exits `0`. Raise `$RequiredVersion` only when you want Intune, rather than self-update, to bring devices to a newer build. A line-of-business (MSI) app is not suitable: it always detects by product code and cannot run the uninstall script.
+It then writes one line such as `WinAutoRepair 1.2.0.0 installed (Service: Running)` and exits `0`. Raise `$RequiredVersion` only when you want Intune, rather than self-update, to bring devices to a newer build. A line-of-business (MSI) app is not suitable: it always detects by product code and cannot run the uninstall script.
 
 ## Import the ADMX template
 
@@ -98,9 +100,9 @@ The template is self-contained and needs no other ADMX file. Only an English ADM
    ![Create a profile: Windows 10 and later, Templates, Imported Administrative templates](images/intune/02-create-profile.png)
 
 3. On **Basics**, name the profile after the ring it serves, for example `WinAutoRepair - Pilot`, and select **Next**.
-4. On **Configuration settings**, open **Computer Configuration** > **WinAutoRepair**. The eight settings start as **Not configured**.
+4. On **Configuration settings**, open **Computer Configuration** > **WinAutoRepair**. The ten settings start as **Not configured**.
 
-   ![The eight settings of the WinAutoRepair category](images/intune/03-settings-list.png)
+   ![The settings of the WinAutoRepair category, with the templates of version 1.1](images/intune/03-settings-list.png)
 
 5. Open each setting you need, select **Enabled**, set the options and select **OK**. The policy pages explain every option:
 
@@ -110,12 +112,14 @@ The template is self-contained and needs no other ADMX file. Only an English ADM
    | Maintenance schedule | Enabled, with a time that suits the devices | [Maintenance schedule](Policy-Maintenance-Schedule) |
    | Run maintenance now (on demand) | Not configured; enable it only for an incident | [Run maintenance now](Policy-Run-Maintenance-Now) |
    | Power and network conditions | Not configured unless the defaults do not fit | [Power and network conditions](Policy-Power-and-Network-Conditions) |
+   | Wait until nobody is using the device | Enabled for the devices that people use during the scheduled time | [Wait until nobody is using the device](Policy-Wait-for-the-User) |
    | System repair (DISM and SFC) | Enabled only with a local repair source | [System repair](Policy-System-Repair) |
-   | Disk cleanup | Not configured unless you change a group | [Disk cleanup](Policy-Disk-Cleanup) |
+   | Disk cleanup | Not configured unless you change a group or exclude a folder | [Disk cleanup](Policy-Disk-Cleanup) |
+   | Clean up when disk space is low | Enabled, 10 to 20 GB | [Clean up when disk space is low](Policy-Low-Disk-Space) |
    | Agent self-update | Enabled, or Not configured if Intune deploys every new build | [Agent self-update](Policy-Agent-Self-Update) |
    | Uninstall protection | Enabled with a `sha256:` value | [Uninstall protection](Policy-Uninstall-Protection) |
 
-   ![All eight settings set to Enabled](images/intune/15-settings-enabled.png)
+   ![The settings of version 1.1 set to Enabled](images/intune/15-settings-enabled.png)
 
 6. Select **Next**. Skip **Scope tags** unless you use them.
 7. On **Assignments**, select **Add groups** under **Included groups** and add `WinAutoRepair - Pilot`. Add `WinAutoRepair - Exclusions` under **Excluded groups** if you created it.
@@ -162,9 +166,9 @@ The Remediations pair reports the health of the agent in Intune and restarts the
 The detection script writes one line that Intune shows in the **Pre-remediation detection output** column:
 
 ```text
-OK | v1.1.0 | Service=Running | Policy=On | State=Idle | Last=2026-12-16 02:19 Success | Disk cleanup (all profiles)=Success (1.42 GB) | ...
-LAST RUN FAILED | v1.1.0 | Service=Running | Policy=On | State=Idle | Last=2026-12-16 02:19 Failed | ...
-NO SUCCESS IN 35 DAYS | v1.1.0 | Service=Running | Policy=On | State=Idle | Last=- NeverRun | 
+OK | v1.2.0 | Service=Running | Policy=On | State=Idle | Last=2026-12-16 02:19 Success | Disk cleanup (all profiles)=Success (1.42 GB) | ...
+LAST RUN FAILED | v1.2.0 | Service=Running | Policy=On | State=Idle | Last=2026-12-16 02:19 Failed | ...
+NO SUCCESS IN 35 DAYS | v1.2.0 | Service=Running | Policy=On | State=Idle | Last=- NeverRun | 
 ```
 
 The other prefixes are `SERVICE STOPPED` (or another service state), `LAST RUN INTERRUPTED`, `NOT INSTALLED` and `ERROR`.
@@ -189,9 +193,33 @@ A noncompliant device shows the English or Brazilian Portuguese remediation text
 If you do not use self-update, or you want Intune to set the minimum build for a ring:
 
 1. Open the app, go to **Properties** > **App information** > **Edit**, select the new `WinAutoRepair.intunewin` and save.
-2. Edit **Detection rules** and upload `Detect-WinAutoRepair.ps1` with `$RequiredVersion` set to the new version, for example `[version]'1.1.1.0'`.
+2. Edit **Detection rules** and upload `Detect-WinAutoRepair.ps1` with `$RequiredVersion` set to the new version, for example `[version]'1.2.1.0'`. The script of each release already has the version of that release.
 
 Devices below that version run the new MSI, which upgrades the agent in place and keeps its state. Devices that are already newer stay as they are. You can combine this with self-update: Intune enforces the floor, self-update moves devices above it.
+
+## Update the templates
+
+The agent and the templates do not have to change at the same time. Agent 1.2 works with a profile that was made with the templates of version 1.1, and it uses the defaults for the settings that this profile does not have. You need the new templates only to change one of the new settings:
+
+| New in version 1.2 | Default without the new templates |
+|---|---|
+| [Wait until nobody is using the device](Policy-Wait-for-the-User) | Off |
+| [Clean up when disk space is low](Policy-Low-Disk-Space) | Off |
+| **Keep the device awake during maintenance (on AC power)** in [Power and network conditions](Policy-Power-and-Network-Conditions) | On |
+| **Check the file system first** in [System repair](Policy-System-Repair) | Off |
+| **Never clean these folders or files** in [Disk cleanup](Policy-Disk-Cleanup) | Empty |
+
+Intune does not replace an imported ADMX. It refuses a changed file with the same namespace, so the old template has to be deleted first, and the profiles that use it before that. The Microsoft documentation describes this under [Import custom ADMX and ADML administrative templates](https://learn.microsoft.com/intune/device-configuration/settings-catalog/import-custom-admx-templates). So the update is a short sequence:
+
+1. Write down the values and the assignments of your WinAutoRepair profiles. `WinAutoRepair.exe policy --json` on a device of each ring prints every value except the uninstall password.
+2. Delete the profiles that use the template.
+3. Go to **Devices** > **Configuration** > **Import ADMX** and delete `WinAutoRepair.admx`. Select **Refresh** until it is gone from the list.
+4. Import `WinAutoRepair.admx` and `en-US\WinAutoRepair.adml` of the new version, as in [Import the ADMX template](#import-the-admx-template).
+5. Create the profiles again with the same values and assignments, and set the new options.
+
+A device that syncs between steps 2 and 5 loses the policy values for a while. It waits in standby: no scheduled run, no self-update and no uninstall protection. When the new profile arrives, the schedule goes on with its next occurrence. No missed run starts, and a run token that the device already processed does not run again.
+
+With Group Policy there is no such sequence: copy the new files over the old ones. See [Deploy with Group Policy](Deploy-with-Group-Policy#add-the-templates-to-the-central-store).
 
 ## Remove the agent
 

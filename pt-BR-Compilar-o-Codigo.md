@@ -7,22 +7,23 @@ Esta página é para quem contribui com o projeto e para organizações que comp
 ## Requisitos
 
 - Windows 10 ou 11, ou Windows Server, com o Windows PowerShell 5.1.
-- O [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0). Os assemblies de referência do .NET Framework 4.8 e o SDK do WiX Toolset v5 vêm do NuGet durante a compilação; você não precisa instalá-los separadamente.
+- O [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Os assemblies de referência do .NET Framework 4.8 e o SDK do WiX Toolset v5 vêm do NuGet durante a compilação; você não precisa instalá-los separadamente.
 - Acesso à internet na primeira compilação, para restaurar os pacotes NuGet e baixar o `IntuneWinAppUtil.exe`.
 
-Os testes de unidade também rodam no Linux e no macOS com o .NET 10 SDK.
+Os testes de unidade também rodam no Linux e no macOS com o mesmo SDK, somente no .NET 10.
 
 ## Estrutura do repositório
 
 | Pasta | Conteúdo |
 |---|---|
-| `src/WinAutoRepair.Core` | O mecanismo: modelo de política, agendador, limpeza, reparo, autoatualização e log. Tem como alvo o .NET Framework 4.8 e um .NET moderno para os testes. |
+| `src/WinAutoRepair.Core` | O mecanismo: modelo de política, agendador, limpeza, reparo, autoatualização e log. Tem como alvo o .NET Framework 4.8 e o .NET 10, este somente para os testes. |
 | `src/WinAutoRepair.Agent` | `WinAutoRepair.exe`: o serviço do Windows e a linha de comando (.NET Framework 4.8, x64). |
 | `installer` | O projeto WiX v5 que gera o `WinAutoRepair.msi`. |
 | `ADMX` | `WinAutoRepair.admx` e `en-US\WinAutoRepair.adml`. |
 | `Intune` | Scripts de detecção, desinstalação, Remediations e conformidade. |
 | `tests` | Testes xUnit (`WinAutoRepair.Core.Tests`) e testes de ponta a ponta em Pester (`Integration.Windows.Tests.ps1`). |
-| `tools` | `Build-Release.ps1`, `New-PolicyReference.py` e as ferramentas de captura de tela. |
+| `tools` | `Build-Release.ps1`, `New-ReleaseNotes.ps1`, `New-PolicyReference.py` e as ferramentas de captura de tela. |
+| `docs` | Arquitetura, referência de políticas e, em `docs/decisions`, os motivos das decisões maiores. |
 
 A versão do produto é definida uma só vez, em `WarVersion` no `Directory.Build.props`. O executável, a DLL e o MSI a herdam de lá.
 
@@ -56,9 +57,9 @@ Os arquivos vão para `.\dist`, que o script esvazia antes.
 dotnet test WinAutoRepair.sln -c Release
 ```
 
-Os testes de unidade cobrem o modelo de política e o ADMX, o agendador, a limpeza e a proteção de desinstalação, a autoatualização e as verificações de energia. Eles não alteram a máquina.
+No Windows, os testes rodam duas vezes: no .NET Framework 4.8, o runtime do agente, e no .NET 10. Eles cobrem o modelo de política e o ADMX, o agendador e o relógio do dispositivo, a limpeza e a proteção de desinstalação, os resultados do DISM, do SFC e do chkdsk em vários idiomas, a autoatualização e as verificações de energia e de uso do dispositivo. Eles não alteram a máquina.
 
-O `tests\Integration.Windows.Tests.ps1` instala o MSI, aplica políticas, executa reparos reais de DISM e SFC, interrompe e retoma um ciclo, atualiza o agente a partir de uma origem local e testa a proteção de desinstalação. Ele altera a máquina em que roda e precisa ser executado como SYSTEM. Execute-o somente em uma máquina virtual descartável; o pipeline de CI o executa em um runner novo hospedado pelo GitHub.
+O `tests\Integration.Windows.Tests.ps1` instala o MSI, aplica políticas, executa reparos reais de DISM e SFC, interrompe e retoma um ciclo, atualiza a versão 1.1.0 publicada para a build nova, atualiza a build nova a partir de uma origem local e testa a proteção de desinstalação. Ele altera a máquina em que roda e precisa ser executado como SYSTEM. Execute-o somente em uma máquina virtual descartável. O pipeline de CI o executa em runners novos hospedados pelo GitHub: o Windows Server 2025, que tem o número de build do Windows 11 24H2, e o Windows 11 em Arm, onde o Windows emula o agente x64.
 
 Os scripts do PowerShell precisam passar no PSScriptAnalyzer com as configurações do repositório:
 
@@ -81,7 +82,7 @@ Não altere o `UpgradeCode` em `installer\Package.wxs`. A autoatualização do a
 
 ## Publicar uma versão
 
-As versões são geradas pelo GitHub Actions. Enviar uma tag `v<version>` que corresponda a `WarVersion` executa os testes, compila os arquivos e os publica como uma versão no GitHub, incluindo o `WinAutoRepair-update.json` da autoatualização. Uma tag que não corresponde a `WarVersion` faz o workflow falhar.
+As versões são geradas pelo GitHub Actions. Enviar uma tag `v<version>` que corresponda a `WarVersion` executa os testes, compila os arquivos, atesta a procedência deles e os publica como uma versão no GitHub, incluindo o `WinAutoRepair-update.json` da autoatualização. As notas da versão vêm da seção dela em `CHANGELOG.md` e `CHANGELOG.pt-BR.md`. Uma tag que não corresponde a `WarVersion`, ou uma versão sem seção nos dois arquivos, faz o workflow falhar.
 
 ## Páginas relacionadas
 
